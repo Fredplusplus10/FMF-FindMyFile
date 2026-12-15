@@ -431,6 +431,28 @@ fn f10_nothing_is_touched_when_the_journal_cannot_be_written() {
     assert!(p.copy.exists());
 }
 
+// --- F12: an answer belongs to the files it was given for --------------------
+
+#[test]
+fn f12_the_context_of_a_group_is_not_reused_for_other_files_with_the_same_name() {
+    let key = |names: &[&str]| {
+        let t = tempfile::tempdir().unwrap();
+        for (i, n) in names.iter().enumerate() {
+            write(&t.path().join(n), &vec![b'x'; i + 1]);
+        }
+        let r = scan_all(&[(t.path(), "T")], t.path());
+        let first = find_similar(&r.files, &r.groups).remove(0).context_key;
+        write(&t.path().join("informe final.txt"), b"one more version");
+        let r = scan_all(&[(t.path(), "T")], t.path());
+        let groups = find_similar(&r.files, &r.groups);
+        assert_eq!(groups[0].members.len(), 3);
+        assert_ne!(groups[0].context_key, first, "the group changed");
+        first
+    };
+    let names = ["informe.txt", "informe (1).txt"];
+    assert_ne!(key(&names), key(&names), "another folder");
+}
+
 // --- F14: honest progress and prompt cancellation ----------------------------
 
 #[test]

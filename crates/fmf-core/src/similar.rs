@@ -36,6 +36,23 @@ const NOISE: &[&str] = &[
 pub struct SimilarGroup {
     pub key: String,
     pub members: Vec<FileId>,
+    /// Identifies these exact files: an answer about them is never reused for others
+    /// that merely share the name.
+    pub context_key: String,
+}
+
+fn context_key(files: &[FileEntry], key: &str, members: &[FileId]) -> String {
+    let mut paths: Vec<&[u8]> = members
+        .iter()
+        .map(|&m| files[m].path.as_os_str().as_encoded_bytes())
+        .collect();
+    paths.sort_unstable();
+    let mut h = blake3::Hasher::new();
+    h.update(key.as_bytes());
+    for p in paths {
+        h.update(&[0]).update(p);
+    }
+    h.finalize().to_hex().to_string()
 }
 
 fn is_noise(t: &str) -> bool {
@@ -84,6 +101,10 @@ pub fn find_similar(files: &[FileEntry], groups: &[DupGroup]) -> Vec<SimilarGrou
                 .len()
                 >= 2
         })
-        .map(|(key, members)| SimilarGroup { key, members })
+        .map(|(key, members)| SimilarGroup {
+            context_key: context_key(files, &key, &members),
+            key,
+            members,
+        })
         .collect()
 }

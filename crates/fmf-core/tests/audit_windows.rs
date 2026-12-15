@@ -137,6 +137,24 @@ fn f01_a_destination_swapped_for_a_junction_blocks_the_move() {
     assert_eq!(created, 0, "nothing is created there");
 }
 
+/// The destination folder itself is ordinary: it is one of its ancestors that now leads
+/// somewhere else.
+#[test]
+fn f01_an_ancestor_of_the_destination_swapped_for_a_junction_blocks_the_move() {
+    let t = tempfile::tempdir().unwrap();
+    let (dl, docs) = (t.path().join("Downloads"), t.path().join("Documents"));
+    write(&dl.join("factura.pdf"), b"invoice");
+    fs::create_dir_all(docs.join("Facturas")).unwrap();
+    let (mut r, plan) = move_plan(t.path(), &[(&dl, "Descargas")]);
+    let outside = t.path().join("Outside");
+    fs::rename(&docs, t.path().join("aside")).unwrap();
+    fs::create_dir_all(outside.join("Facturas")).unwrap();
+    junction(&docs, &outside);
+    assert!(is_blocked(&run(plan, &mut r, &mut cache_in(t.path()))));
+    assert!(dl.join("factura.pdf").exists());
+    assert_eq!(fs::read_dir(outside.join("Facturas")).unwrap().count(), 0);
+}
+
 #[test]
 fn f01_a_locked_file_cannot_be_changed_by_anyone_until_it_is_released() {
     let t = tempfile::tempdir().unwrap();
@@ -358,6 +376,22 @@ fn f06_restore_refuses_a_folder_that_now_leads_elsewhere() {
     assert!(cache.restore(&entry, &GO).is_err());
     assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
     assert_eq!(cache.entries().len(), 1);
+}
+
+#[test]
+fn f06_restore_refuses_when_an_ancestor_now_leads_elsewhere() {
+    let t = tempfile::tempdir().unwrap();
+    let file = t.path().join("top/docs/report.pdf");
+    write(&file, b"report");
+    let mut cache = cache_in(t.path());
+    let held = Locked::open_any(&file, true).unwrap();
+    let hash = held.hash(&GO).unwrap().to_hex();
+    let entry = cache.put(held, hash.as_str(), NOW).unwrap();
+    let (top, elsewhere) = (t.path().join("top"), t.path().join("elsewhere"));
+    fs::rename(&top, &elsewhere).unwrap();
+    junction(&top, &elsewhere);
+    assert!(cache.restore(&entry, &GO).is_err());
+    assert_eq!(fs::read_dir(elsewhere.join("docs")).unwrap().count(), 0);
 }
 
 #[test]

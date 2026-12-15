@@ -31,7 +31,8 @@ pub struct Exploration {
     pub rest_bytes: u64,
 }
 
-fn in_bucket(f: &FileEntry, dim: &str, key: &str, now: i64) -> bool {
+/// Whether a file belongs to one bucket of the map (`dim` = folder, type or age).
+pub fn in_bucket(f: &FileEntry, dim: &str, key: &str, now: i64) -> bool {
     match dim {
         "folder" => f.root.to_string() == key,
         "type" => type_key(f.category) == key,

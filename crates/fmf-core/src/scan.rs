@@ -137,7 +137,7 @@ pub struct ScanConfig {
     pub threads: usize,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ScanReport {
     /// Tells reports apart: plans are only valid for the report they were built from.
     pub id: u64,

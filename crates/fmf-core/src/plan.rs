@@ -293,6 +293,7 @@ fn exec_cache(op: &PlanOp, keep: &Target, hash: &str, ctx: &mut Exec<'_>, now: i
         Ok(l) => l,
         Err(e) => return refused("No se retira nada, falla la copia a conservar", &e),
     };
+    // Already implied by the plan and by both locks; repeated because it must never fail.
     if file.target.stamp.links > 1 || file.target.stamp.same_object(&keep.target.stamp) {
         return blocked("Es el mismo archivo físico que la copia a conservar.");
     }
