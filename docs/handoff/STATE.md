@@ -1,3 +1,14 @@
+# Estado del proyecto
+
+## Relevo del 15/12/2026: corrección de la auditoría
+
+- **Situación:** alfa de diagnóstico. La aplicación analiza y prepara planes, pero las escrituras están desactivadas (feature `writes`) hasta una segunda auditoría independiente. No hay releases ni tags. El paquete declara 0.3.0, que no debe distribuirse.
+- **Hecho:** F01 a F14 corregidos en Windows, un hallazgo nuevo en el desinstalador, mapa por grupo, galería de las diez identidades e icono de ventana. Estado, evidencia y commit de cada uno en el anexo de `AUDIT.md`.
+- **Siguiente paso:** la lista «Pendiente, en orden» al final de `AUDIT.md`. Empieza por fusionar la PR de `feat/v0.1-alpha` y seguir desde una rama nueva creada en `main`.
+- **Para retomar:** `npm ci`, `cargo test --workspace --locked`, `npm test`; `npm run demo` muestra la interfaz con datos sintéticos y `python scripts/release.py` genera el instalador sin rutas privadas.
+
+Lo que sigue es el registro histórico, conservado como se escribió. Donde diga «sin repositorio» o «color pendiente», describe aquel momento.
+
 # Estado inicial del proyecto
 
 Última actualización del paquete: 15/12/2026.

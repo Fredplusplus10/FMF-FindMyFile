@@ -11,9 +11,9 @@
   <img src="docs/screenshots/01-resumen.png" alt="FindMyFile overview screen with sample data" width="860">
 </p>
 
-> **Status: alpha in development.** Windows is the first target and the only one built and tested so far. macOS and Linux builds are planned but **not yet verified**; do not consider them supported until they appear in a release with test evidence. See [Versions and testing](#versions-and-testing).
+> **Status: diagnostic alpha, no release yet.** The app analyzes, explains and prepares plans, but **it does not change any file**: that stays off until a second independent audit. Windows is the only platform tested. See [AUDIT.md](AUDIT.md) for what was found, what was fixed and what is pending.
 
-> **Resumen en español.** FindMyFile (FMF) es una aplicación de escritorio gratuita, local y de código abierto, escrita en Rust. Analiza solo las carpetas que eliges, encuentra duplicados exactos verificados byte a byte, prioriza las copias de **Descargas** como candidatas a retirar (conservando la copia organizada), separa los archivos *parecidos* de los duplicados reales, recomienda cómo organizar tus archivos y puede autoorganizarlos por contexto **tras tu confirmación**. Nada se borra de forma permanente: lo que retiras va a una **caché de borrado** con tamaño y antigüedad máximos desde la que puedes restaurarlo; al superar el límite, los archivos pasan a la papelera del sistema. Sin cuentas, sin telemetría, sin conexión a internet.
+> **Resumen en español.** FindMyFile (FMF) es una aplicación de escritorio gratuita, local y de código abierto, escrita en Rust. Analiza solo las carpetas que eliges, encuentra duplicados verificados byte a byte, muestra en un mapa dónde está el espacio repetido y propone qué conservar y cómo ordenar. Ahora mismo es una **alfa de diagnóstico: no modifica tus archivos**. Tiene diez apariencias completas, cada una con su propia paleta. Sin cuentas, sin telemetría, sin conexión.
 
 ---
 
@@ -21,19 +21,20 @@
 
 1. [What FindMyFile does](#what-findmyfile-does)
 2. [Screens](#screens)
-3. [Safety model](#safety-model)
-4. [How duplicates are detected](#how-duplicates-are-detected)
-5. [Which copy is kept: the hierarchy](#which-copy-is-kept-the-hierarchy)
-6. [Organizer and context rules](#organizer-and-context-rules)
-7. [Deletion cache](#deletion-cache)
-8. [Why Rust](#why-rust)
-9. [Architecture](#architecture)
-10. [Versions and testing](#versions-and-testing)
-11. [Build from source](#build-from-source)
-12. [Project layout](#project-layout)
-13. [Privacy](#privacy)
-14. [Limitations and roadmap](#limitations-and-roadmap)
-15. [License](#license)
+3. [Appearances and color theory](#appearances-and-color-theory)
+4. [Safety model](#safety-model)
+5. [How duplicates are detected](#how-duplicates-are-detected)
+6. [Which copy is kept: the hierarchy](#which-copy-is-kept-the-hierarchy)
+7. [Organizer and context rules](#organizer-and-context-rules)
+8. [Deletion cache](#deletion-cache)
+9. [Why Rust](#why-rust)
+10. [Architecture](#architecture)
+11. [Versions and testing](#versions-and-testing)
+12. [Build from source](#build-from-source)
+13. [Project layout](#project-layout)
+14. [Privacy](#privacy)
+15. [Limitations and roadmap](#limitations-and-roadmap)
+16. [License](#license)
 
 ---
 
@@ -41,18 +42,18 @@
 
 | Area | What you get |
 |---|---|
-| **Overview** | Analyzed space, estimated recoverable space, files, redundant copies, verified groups and similar groups. A proportional map by folder, file type or age, with an equivalent list view and an inspector showing exact paths. |
+| **Overview** | Analyzed space, estimated recoverable space, files, redundant copies, verified groups and similar groups. A proportional map by folder, file type or age; open a block to see its groups and the exact place of every copy. Each map has an equivalent list. |
 | **Search** | Search every analyzed file by name, type and location, with paginated results. |
 | **Duplicates** | Groups of files whose content is **identical byte by byte**, with every path, size and a suggested copy to keep, explained in plain words. Nothing is selected for you. |
 | **Similar** | Files with similar names but **different content** (e.g. `project_final.zip` vs `project_v2.zip`). They are never counted as recoverable space; FMF asks you for context instead. |
 | **Organize** | Recommendations on how to organize your files, plus **auto-organize by context**: FMF proposes where each loose file in Downloads/Desktop should go (Pictures/Capturas, Documents/Facturas, Videos/2025…), shows a full preview with conflicts, and moves nothing until you confirm. |
 | **Tracker** | Opt-in watch of the analyzed folders: shows what changed and marks results as outdated. It never acts on its own. |
 | **History** | Every operation with per-file results (done, failed, blocked), plus the deletion cache with one-click restore. |
-| **Settings** | Deletion cache limits and the (read-only) safety policies the app enforces. |
+| **Settings** | Ten appearances, deletion cache limits and the safety rules the app applies. |
 
 ## Screens
 
-Screenshots of the **real application** (v0.3.0) rendering **synthetic sample data** from the development-only demo backend (`npm run demo`), so no real person's files or paths appear. In normal use every number comes from your own scan.
+Screenshots of the **real interface** rendering **synthetic sample data** from the development-only demo backend (`npm run demo`), so no real person's files or paths appear. In normal use every number comes from your own scan.
 
 | | |
 |---|---|
@@ -61,22 +62,59 @@ Screenshots of the **real application** (v0.3.0) rendering **synthetic sample da
 | <img src="docs/screenshots/04-similares.png" alt="Similar files" width="420"><br>**Similar files.** Similar names, different content. Never counted as recoverable; you give the context. | <img src="docs/screenshots/05-organizar.png" alt="Organize" width="420"><br>**Organize.** Recommendations plus a preview of every proposed move, with conflicts blocked. |
 | <img src="docs/screenshots/08-buscar.png" alt="Search" width="420"><br>**Search** across every analyzed file, with its status (kept, duplicate, similar, unique). | <img src="docs/screenshots/06-historial.png" alt="History" width="420"><br>**History.** Every operation with per-file results, plus the deletion cache with one-click restore. |
 
+<p align="center"><img src="docs/screenshots/09-mapa-detalle.png" alt="Map of one folder, by group of duplicates" width="640"><br><strong>Map detail.</strong> Inside a folder, each block is a group of identical files. Select one to see where every copy is and review it.</p>
+
 The approved design references these screens were built from are in [`docs/design/depth/`](docs/design/depth/) (14 mockups, with flat versions in [`docs/design/screens/`](docs/design/screens/)).
 
 The design follows [`docs/design/depth/DEPTH_SPEC.md`](docs/design/depth/DEPTH_SPEC.md): panels cast a solid 3×4 px grey shadow, primary buttons 2×3 px and lift 1 px on hover, dialogs 5×6 px. No gradients, glows or 3D engine, and **no shadows on the data map**, because its areas must stay proportional to real bytes. The 50 custom icons come from [`assets/icon-registry.json`](assets/icon-registry.json); the full catalog is in [`docs/design/screens/00-iconografia.png`](docs/design/screens/00-iconografia.png).
 
+## Appearances and color theory
+
+Choose one of ten in **Settings → Appearance**. Colors, logo and window icon change at once and are remembered. Layout, icons and logo shape are always the same. **Monochrome is the default.**
+
+| | |
+|---|---|
+| <img src="docs/screenshots/identities/monochrome/resumen.png" alt="Monochrome" width="420"><br>**Monochrome** | <img src="docs/screenshots/identities/command/resumen.png" alt="Command" width="420"><br>**Command** |
+| <img src="docs/screenshots/identities/lime-carbon/resumen.png" alt="Lime & Carbon" width="420"><br>**Lime & Carbon** | <img src="docs/screenshots/identities/cereza-mantequilla/resumen.png" alt="Cereza & Mantequilla" width="420"><br>**Cereza & Mantequilla** |
+| <img src="docs/screenshots/identities/coral-arena/resumen.png" alt="Coral & Arena" width="420"><br>**Coral & Arena** | <img src="docs/screenshots/identities/spotlight/resumen.png" alt="Spotlight" width="420"><br>**Spotlight** |
+| <img src="docs/screenshots/identities/sentinel/resumen.png" alt="Sentinel" width="420"><br>**Sentinel** | <img src="docs/screenshots/identities/terminal/resumen.png" alt="Terminal" width="420"><br>**Terminal** |
+| <img src="docs/screenshots/identities/blacklight/resumen.png" alt="Blacklight" width="420"><br>**Blacklight** | <img src="docs/screenshots/identities/titanium/resumen.png" alt="Titanium" width="420"><br>**Titanium** |
+
+### Why these colors
+
+Each appearance is a closed palette built on one color relationship. The angles are the distance between hues in OKLCH, a color space where equal steps look equal.
+
+| Appearance | Relationship | Why it works |
+|---|---|---|
+| Monochrome | No hue | Nothing competes with your data; importance is shown with ink and grey. |
+| Command | Near complements: slate and amber, 144° apart | Cool structure recedes and the warm order stands out. Pale lime, next to amber, marks the selection. |
+| Lime & Carbon | Neutral plus one accent | One very vivid color on carbon: the action is found at a glance. |
+| Cereza & Mantequilla | Warm hues, 76° apart | Dark cherry carries the action and light butter supports it: contrast comes from lightness, not from clashing hues. |
+| Coral & Arena | Analogous, 50° apart | Neighboring hues feel calm, for tidying without hurry. |
+| Spotlight | Neutral plus one accent | Yellow is the lightest vivid hue, so on carbon it works as a light on what you choose. |
+| Sentinel | Analogous greens plus gold, 79° apart | Greens give stability; gold is kept for what needs attention. |
+| Terminal | One hue, green | Like a phosphor console: only lightness and intensity change. Dark. |
+| Blacklight | Complements: violet and acid yellow, 175° apart | Opposite hues separate the two jobs: violet selects, acid acts. Dark. |
+| Titanium | One hue, blue-grey | Barely any color: cold and precise, with steps of lightness. |
+
+Three rules hold them together, and tests enforce the first two:
+
+1. **Only its own colors.** Every color is a tint, shade or tone of that palette. There is no borrowed red for warnings.
+2. **Readable.** Text reaches at least 4.5:1 and borders and focus 3:1 (WCAG AA) in all ten.
+3. **Color is never the only signal.** States and file types also have an icon, a label or a different intensity.
+
 ## Safety model
 
-File safety comes before every other feature. These rules are enforced in the Rust backend, not in the UI:
+File safety comes before every other feature. These rules are enforced in the Rust backend, not in the UI. Rules 5 to 9 describe changes to files, which are **turned off in normal builds** for now:
 
 1. **The scan is read-only.** FMF never writes inside the folders it analyzes. Its own data (settings, history, deletion cache) lives in the app's local data directory.
 2. **Only the folders you choose.** The backend keeps an allow-list of folders (known OS folders or ones picked in the native dialog). The UI cannot send arbitrary paths; it works with opaque IDs.
 3. **Links and placeholders are not followed.** Symbolic links, junctions, reparse points, cloud-only placeholders (OneDrive/iCloud) and special files are skipped and reported, so a scan never triggers downloads or escapes the selected scope.
 4. **Nothing is selected by default.** Suggestions are explained, but every action starts from an explicit user choice.
 5. **Immutable, single-use plans.** Selecting files creates a plan with an ID, exact operations and an expiry. Confirming executes that plan once; any change requires a new plan.
-6. **Revalidation right before acting.** For each file, FMF checks again that it still exists, is a regular file, has the same size and modification time, and that its content still matches the verified hash; it also re-checks that **the copy being kept still exists and is identical**. If anything changed, that operation is blocked.
+6. **The exact file you approved.** The plan records the physical identity of every file. Right before acting, the file and the copy being kept are opened and held, so no other program can change them, and their identity and full content are checked again. The file is then moved through that same open handle. If anything changed, that operation is blocked.
 7. **At least one independent copy is always kept.** A plan that would remove every copy of a group is rejected. Hard-linked files are not offered for removal (removing a link frees nothing).
-8. **No permanent deletion.** Removed files go to the deletion cache (or, for files on another volume, to the OS trash). If the trash fails, the file stays where it is; there is **no fallback to a permanent delete**.
+8. **No permanent deletion.** Removed files go to the deletion cache and stay there until you empty it yourself. FMF never deletes them, does not use the OS trash, and the uninstaller keeps the cache while it holds files.
 9. **No overwrites.** Moves use native "fail if the destination exists" semantics and stay on the same volume.
 
 ## How duplicates are detected
@@ -100,6 +138,7 @@ For every verified group FMF suggests one copy to keep, using a simple and deter
 
 1. **Copies in Downloads are the first candidates to remove.** A copy outside Downloads (an *organized* location) is preferred as the one to keep. Downloads is detected through the OS known-folder API, not just by the folder name.
 2. **Otherwise, a generic rule:** keep the oldest copy (most likely the original); on a tie, the one with the shortest path; then alphabetical order, so the result is always the same.
+3. **You can choose another one.** Every figure and the map are recalculated with your choice.
 
 The suggestion is shown with its reason ("kept outside Downloads", "generic rule: oldest copy"). It is never applied automatically.
 
@@ -130,9 +169,10 @@ FMF looks at loose files in **Downloads** and **Desktop** and suggests a destina
 Removing a duplicate does **not** delete it. FMF moves it into its own deletion cache so an accidental removal can be undone from **History → Deletion cache → Restore**.
 
 - The move is an atomic same-volume rename into the app's local data directory, so no data is copied or rewritten.
-- The cache has a **maximum size and a maximum age** (configurable in Settings; defaults 5 GiB and 30 days). When a limit is exceeded, the oldest entries leave the cache and are sent to the **OS trash**, where they can still be recovered with the system tools.
-- Files on a different volume than the cache go directly to the OS trash.
-- Restore puts the file back at its original path and refuses to overwrite anything already there.
+- The cache has a **maximum size** (Settings; 5 GiB by default). When it is full, new removals are refused: nothing is pushed out. After 30 days an entry is only marked as old.
+- Disk space is freed when **you** empty the folder; the app opens it for you.
+- Files on a different volume than the cache are not removed.
+- Restore checks the content, puts the file back at its original path and refuses to overwrite anything already there.
 
 ## Why Rust
 
@@ -162,7 +202,7 @@ flowchart LR
 ```
 
 - **`crates/fmf-core`** holds 100% of the domain logic and every filesystem operation. It does not depend on Tauri, so it is fully unit-tested with synthetic temporary folders.
-- **`src-tauri`** is a thin adapter: commands, job state, progress events, the folder picker and the window. The capability file grants the web view only the core defaults; there is **no shell, no generic file access and no remote content**, and a strict Content Security Policy is set.
+- **`src-tauri`** is a thin adapter: commands, job state, progress events, the folder picker and the window. The capability file only lets the web view listen to the app's own events; there is **no shell, no generic file access and no remote content**, and a strict Content Security Policy is set.
 - **`src/`** is the React UI. It renders results and sends typed commands; it never decides what to delete or move.
 
 | Library | Why it was chosen |
@@ -170,23 +210,23 @@ flowchart LR
 | **Tauri 2** (not Electron) | Uses the OS web view (WebView2, WKWebView, WebKitGTK): small installers, low memory, and an explicit capability/permission model for IPC. |
 | **React + TypeScript + Vite** | Typed UI code, fast builds, no runtime server. |
 | **BLAKE3** | Very fast cryptographic hash, streaming-friendly and SIMD-accelerated. |
-| **walkdir** | Robust recursive enumeration that does not follow links by default. |
 | **rayon** (bounded pool) | Parallel hashing with a capped number of threads so the disk and UI stay responsive. |
-| **trash** | Cross-platform access to the OS recycle bin / trash. |
+| **windows-sys** | Direct Windows calls to identify, hold and move the exact file. |
 | **notify** | Cross-platform file-change notifications for the opt-in tracker. |
 | **dirs** | OS known-folder lookup (Downloads, Documents, Pictures…) instead of guessing by name. |
 
 ## Versions and testing
 
-Each version adds a **different kind of test**, so confidence grows layer by layer. Full details, commands and results are in [CHANGELOG.md](CHANGELOG.md); the security log is in [docs/AUDIT.md](docs/AUDIT.md).
+Each version adds a **different kind of test**, so confidence grows layer by layer. Full details, commands and results are in [CHANGELOG.md](CHANGELOG.md); the security log is the independent audit is in [AUDIT.md](AUDIT.md).
 
 | Version | Scope | Test focus |
 |---|---|---|
 | `0.1.0` | Read-only engine: scan, exact-duplicate verification, keep-copy hierarchy, similar names | Unit tests on synthetic folders, determinism, *no-mutation* check (tree snapshot before/after) |
 | `0.2.0` | Safe operations: single-use plans, deletion cache with limits, restore, organizer moves | Adversarial tests: file changed after scan, kept copy deleted, destination collision, plan reuse, cache eviction |
 | `0.3.0` | Desktop app: Tauri commands and the full UI | Frontend unit tests, release build, smoke test of the built `.exe` through its real IPC, visual review against the mockups, dependency and licence audit, secret scan, measured scan benchmark |
+| *Unreleased* | Audit corrections, map detail, ten appearances | 106 Rust, 20 interface and 5 privacy tests; safeguards switched off one by one to prove the tests notice; installed app driven from outside with synthetic files; 50,000-file run |
 
-**Recommended version: see [CHANGELOG.md](CHANGELOG.md#recommended-version)**, which states which version to use and why, based on the tests that actually ran.
+**There is no recommended version yet.** 0.3.0 must not be distributed: see [CHANGELOG.md](CHANGELOG.md#recommended-version).
 
 ## Build from source
 
@@ -210,7 +250,9 @@ npm test                    # run the frontend unit tests
 npm run tauri build         # build the release binary and installers
 ```
 
-On Windows, `npm run tauri build` produces the app executable (`target/release/findmyfile.exe`) and an NSIS installer (`target/release/bundle/nsis/FindMyFile_<version>_x64-setup.exe`, about 2.3 MiB, per-user install, no administrator rights needed). Builds are unsigned for now, so Windows SmartScreen may warn on first launch.
+Builds analyze and prepare plans only. To test changes to files, with synthetic data, add `--features writes`.
+
+To build an installer meant for other people, use `python scripts/release.py`: it removes the paths of your computer from the program and fails if any is left, also inside the installer. On Windows it writes `target/dist/release/bundle/nsis/FindMyFile_<version>_x64-setup.exe` (about 3 MB, per user, no administrator rights). Builds are unsigned, so Windows SmartScreen may warn.
 
 Quality checks run before every push:
 
@@ -220,6 +262,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo audit && cargo deny check
 npm run build && npm test
+python -m unittest discover -s scripts
 gitleaks git
 ```
 
@@ -231,13 +274,15 @@ gitleaks git
 ├── crates/fmf-core/      domain logic: scan, duplicate verification, rules, plans, deletion cache
 ├── src-tauri/            Tauri 2 shell: commands, events, capabilities, bundling
 ├── src/                  React + TypeScript UI (src/dev/demo.ts: synthetic backend for `npm run demo`)
+├── scripts/              brand files, icons, captures and the release build with its privacy check
 ├── docs/
 │   ├── design/           approved mockups, 2.5D depth spec and tokens, QA
 │   ├── screenshots/      screenshots of the real app with synthetic data
 │   ├── handoff/          product contract (PRODUCT_SPEC.md) and project state
 │   ├── adr/              architecture decision records
-│   └── AUDIT.md          security and test audit log
-├── CHANGELOG.md          versions, tests run and the recommended version
+│   └── AUDIT.md          earlier test log (historical)
+├── AUDIT.md              independent audit, state of each finding and pending work
+├── CHANGELOG.md          versions and tests run
 ├── LICENSE               Apache-2.0 (source code)
 └── NOTICE                rights reserved for brand, icons and mockups; third-party notices
 ```
@@ -250,13 +295,13 @@ gitleaks git
 
 ## Limitations and roadmap
 
-- **Alpha.** Windows is the only platform built and tested; macOS (Intel/ARM) and Linux (AppImage/.deb) packages need native testing before being declared supported.
+- **Diagnostic alpha.** Changes to files are off until a second independent audit. Windows is the only platform tested; on macOS and Linux the app could only analyze, because the exact-file guarantee is not implemented there yet.
 - Results are kept in memory for the session (no persistent index yet); a SQLite index is planned.
 - "Similar" means similar **names** plus visible metadata, not semantic or visual similarity.
 - Moves and the deletion cache work within a single volume; cross-volume moves are blocked by design.
 - Installers are not code-signed yet.
 
-Planned next: persistent index, cross-platform packaging with checksums and SBOM, signed releases.
+Next steps, in order, are at the end of [AUDIT.md](AUDIT.md).
 
 ## License
 

@@ -247,7 +247,7 @@ Los dos PE de aplicación difieren en tres bytes. Se comprobaron por separado ta
 
 # Anexo: estado de la corrección al 15 de diciembre de 2026
 
-**Este anexo lo escribe quien corrige, no el auditor. El informe anterior se conserva sin cambios.** Los hallazgos se consideran corregidos a falta de la segunda auditoría independiente. Commits locales en `feat/v0.1-alpha`, sin push.
+**Este anexo lo escribe quien corrige, no el auditor. El informe anterior se conserva sin cambios.** Los hallazgos se consideran corregidos a falta de la segunda auditoría independiente. Commits en la rama `feat/v0.1-alpha`, con una PR abierta hacia `main`.
 
 «Rojo» indica que la prueba se ejecutó contra el código original y falló. Todas las pruebas usan archivos sintéticos, en un único equipo con Windows 11 x64.
 
@@ -271,17 +271,15 @@ Los dos PE de aplicación difieren en tres bytes. Se comprobaron por separado ta
 
 **Identidades.** Galería, aplicación inmediata, persistencia e icono de ventana comprobados en la aplicación instalada (`ad6f436`, `3f66636`). Capturas de las diez en `docs/screenshots/identities`.
 
-**Últimas pruebas completas.** 106 de Rust, 20 de frontend y 5 del control de privacidad, todas correctas. Clippy sin avisos con y sin `writes`. Instalar, arrancar, analizar y desinstalar se probó con un identificador de prueba y sin restos. Retirar y restaurar se probó con una compilación con `writes`.
+**Últimas pruebas completas.** 106 de Rust, 20 de frontend y 5 del control de privacidad, todas correctas. Clippy sin avisos con y sin `writes`. `cargo audit`: 0 vulnerabilidades y 11 avisos conocidos (10 de mantenimiento y el de `glib`, solo en Linux). `cargo deny`, `npm audit` y gitleaks, limpios. Instalar, arrancar, analizar y desinstalar se probó con un identificador de prueba y sin restos. Retirar y restaurar se probó con una compilación con `writes`.
 
 **Versiones y publicación.** El paquete declara 0.3.0. No hay tags ni releases en GitHub. La PR #1 se fusionó en `main` con el código **anterior** a estas correcciones (`5a461cc`): quien compile `main` obtiene las escrituras activadas y los defectos de este informe.
 
 ## Pendiente, en orden
 
-1. Decidir cuándo subir estas correcciones a `main`, que sigue con el código vulnerable. Requiere autorización.
+1. Fusionar la PR en `main`, que hasta entonces sigue con el código vulnerable.
 2. Revisión independiente de Rust, seguridad e interfaz. Se inició la de Rust y se detuvo sin resultado.
 3. Linux: en Debian 13 pasaron los tipos y las 20 pruebas de frontend. Faltan las de Rust, clippy, el paquete `.deb`, su control de privacidad y el arranque. **No validado.**
 4. Recompilar el instalador de Windows con `python scripts/release.py` y repetir el ciclo.
-5. Actualizar README, que aún describe la papelera y la 0.3.0, y `docs/handoff/STATE.md`.
-6. Repetir `cargo audit`, `cargo deny`, `npm audit` y gitleaks.
-7. Decidir el número de versión de la próxima entrega.
-8. Fuera de este equipo: Windows limpio, macOS, firma de código y segunda auditoría. Hasta superarla, las escrituras siguen desactivadas.
+5. Decidir el número de versión de la próxima entrega.
+6. Fuera de este equipo: Windows limpio, macOS, firma de código y segunda auditoría. Hasta superarla, las escrituras siguen desactivadas.
