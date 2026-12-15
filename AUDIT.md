@@ -242,3 +242,46 @@ Los dos PE de aplicación difieren en tres bytes. Se comprobaron por separado ta
 2. **Antes de confiar en los resultados de una sesión:** corregir la raíz tras mover y la identidad de alias en similares (E4), reconciliar caché e historial, y sincronizar el alcance real del rastreador. Convertir esos recorridos en regresiones automatizadas.
 3. **Antes de declarar completa la experiencia:** completar el mapa 14, los filtros, el contexto y la exactitud gráfica. Integrar selector, persistencia y marca de las diez identidades, resolver Titanium y la diferencia de Command, y probar foco, DPI y estados en el producto.
 4. **Antes de declarar soporte de un SO:** validar carga y memoria con corpus representativos, instalar desde cero en máquinas desechables, recorrer los flujos con archivos sintéticos, desinstalar y producir hashes/SBOM/procedencia verificables. Actualizar guía, especificación, ADR y registro de estado con las decisiones que realmente se hayan adoptado.
+
+---
+
+# Anexo: estado de la corrección al 15 de diciembre de 2026
+
+**Este anexo lo escribe quien corrige, no el auditor. El informe anterior se conserva sin cambios.** Los hallazgos se consideran corregidos a falta de la segunda auditoría independiente. Commits locales en `feat/v0.1-alpha`, sin push.
+
+«Rojo» indica que la prueba se ejecutó contra el código original y falló. Todas las pruebas usan archivos sintéticos, en un único equipo con Windows 11 x64.
+
+| ID | Severidad | Antes | Ahora | Evidencia | Commit | Pendiente |
+|---|---|---|---|---|---|---|
+| F01 | Bloqueante | Se actuaba por ruta, tamaño y fecha | Corregido en Windows: identidad física, archivos retenidos abiertos y movimiento por handle | Rojo. En la aplicación real se bloqueó un impostor con igual nombre, tamaño y fecha | `97f7014` `17d88a2` | En macOS y Linux no hay garantía equivalente: solo se analiza |
+| F02 | Bloqueante | Ruta del perfil en el programa y dentro del instalador | Corregido en Windows x64 | Rojo. `scripts/release.py` falla con los binarios antiguos y pasa con los nuevos | `b03e90d` | Recompilar: el último paquete comprobado es anterior a `88e4e3c` y `5d96896`. No distribuir `target/release` |
+| F03 | Alta | Bytes atribuidos a la carpeta de origen tras mover | Corregido | Rojo | `97f7014` `ce30eb5` | — |
+| F04 | Media | Enlaces físicos presentados como similares | Corregido, con estados «enlace» y «sin verificar» | Rojo | `97f7014` `4a59c29` | — |
+| F05 | Alta | Se leía a través de un punto de unión | Corregido en Windows | Rojo | `97f7014` | Montajes en Unix, nube y ACL reales |
+| F06 | Alta | Restauración sin verificar e instancias sin coordinar | Corregido | Rojo. Restauración en la aplicación real tras un cierre forzado, sin sobrescribir | `97f7014` `fa7c1d1` | Disco lleno y corte eléctrico reales |
+| F07 | Alta | La papelera podía borrar para siempre | Papelera retirada: la caché llena rechaza | Pruebas nuevas | `97f7014` `fa7c1d1` | — |
+| F08 | Alta | El estado del rastreador podía ser falso | Corregido | Pruebas nuevas y aplicación real | `fa7c1d1` `4a59c29` | En Windows la biblioteca no avisa si pierde eventos: el índice queda marcado como obsoleto |
+| F09 | Alta | Coste N² y bloqueo durante la E/S | Corregido | 50.000 archivos, grupo de 20.000: mediana de 8 a 25 ms por consulta, 68 MB del programa | `fa7c1d1` `88e4e3c` | Ver la confirmación paginada en el paquete con ese grupo |
+| F10 | Alta | Fallos de registro ocultos e IDs repetidos | Corregido, con estado «desconocido» | Pruebas nuevas | `97f7014` `fa7c1d1` | El historial no se rota |
+| F11 | Media | Proporciones falseadas y sin detalle por grupo | Corregido | Áreas y barra medidas en el DOM; de 0,1 % a 100 % con error menor de 0,002 puntos | `4a59c29` | — |
+| F12 | Media | Se podía marcar el grupo entero | Corregido; el contexto queda ligado a los archivos | Rojo | `17d88a2` `4a59c29` | — |
+| F13 | Media | Desbordamiento y contraste 4,46:1 | Corregido | Rojo. 60.933 textos medidos en las diez identidades; sin desbordamiento hasta 440 px | `045ce50` `4a59c29` | Lector de pantalla y escalado nativo 100/150/200 % |
+| F14 | Media | Contador engañoso; fallo y cancelación iguales | Corregido | Rojo | `97f7014` `4a59c29` | Latencia de cancelación con E/S lenta |
+| N01 | Alta, nuevo | «Borrar datos» al desinstalar eliminaba los archivos de la caché | Corregido | Pérdida reproducida; tres ciclos de instalación después | `5d96896` | — |
+
+**Identidades.** Galería, aplicación inmediata, persistencia e icono de ventana comprobados en la aplicación instalada (`ad6f436`, `3f66636`). Capturas de las diez en `docs/screenshots/identities`.
+
+**Últimas pruebas completas.** 106 de Rust, 20 de frontend y 5 del control de privacidad, todas correctas. Clippy sin avisos con y sin `writes`. Instalar, arrancar, analizar y desinstalar se probó con un identificador de prueba y sin restos. Retirar y restaurar se probó con una compilación con `writes`.
+
+**Versiones y publicación.** El paquete declara 0.3.0. No hay tags ni releases en GitHub. La PR #1 se fusionó en `main` con el código **anterior** a estas correcciones (`5a461cc`): quien compile `main` obtiene las escrituras activadas y los defectos de este informe.
+
+## Pendiente, en orden
+
+1. Decidir cuándo subir estas correcciones a `main`, que sigue con el código vulnerable. Requiere autorización.
+2. Revisión independiente de Rust, seguridad e interfaz. Se inició la de Rust y se detuvo sin resultado.
+3. Linux: en Debian 13 pasaron los tipos y las 20 pruebas de frontend. Faltan las de Rust, clippy, el paquete `.deb`, su control de privacidad y el arranque. **No validado.**
+4. Recompilar el instalador de Windows con `python scripts/release.py` y repetir el ciclo.
+5. Actualizar README, que aún describe la papelera y la 0.3.0, y `docs/handoff/STATE.md`.
+6. Repetir `cargo audit`, `cargo deny`, `npm audit` y gitleaks.
+7. Decidir el número de versión de la próxima entrega.
+8. Fuera de este equipo: Windows limpio, macOS, firma de código y segunda auditoría. Hasta superarla, las escrituras siguen desactivadas.

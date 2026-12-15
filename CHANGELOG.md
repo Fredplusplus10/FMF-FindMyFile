@@ -5,7 +5,9 @@ Each version adds a **different kind of test**; the commands and results below a
 
 ## Recommended version
 
-**0.3.0** (Windows). Why this one:
+**None for now.** There is no published release, and 0.3.0 must not be distributed: the independent audit ([AUDIT.md](AUDIT.md)) found blocking defects in it. The corrections are under *Unreleased*; changes to files stay disabled in builds until a second audit.
+
+Why 0.3.0 was recommended before the audit:
 - It is the first version a person can actually use: 0.1.0 and 0.2.0 are the engine without an interface.
 - It carries every safety layer from 0.2.0 (single-use plans, revalidation by hash, no-overwrite moves, deletion cache) **plus** the fixes from two independent reviews, including the Windows trash guard that prevents a "trash" from silently becoming a permanent delete.
 - Its tests are the broadest so far: 43 Rust tests (3 runs), frontend tests, a smoke test of the built `.exe` through its real IPC, a visual review against the mockups, a measured benchmark, and a clean dependency, licence and secret audit ([docs/AUDIT.md](docs/AUDIT.md)).
@@ -13,6 +15,19 @@ Each version adds a **different kind of test**; the commands and results below a
 Not recommended yet for macOS or Linux: those builds have not been run or tested.
 
 ---
+
+## [Unreleased] — Audit corrections (the package still declares 0.3.0)
+
+State, evidence and open items of each finding: end of [AUDIT.md](AUDIT.md).
+
+- **Changes to files are off by default** (Cargo feature `writes`).
+- Plans act on the exact file that was approved: physical identity, files held open, moved by handle.
+- The OS trash is no longer used. A full deletion cache refuses new removals instead of evicting old ones,
+  and the uninstaller never deletes it while it holds files.
+- Figures, map and lists are recomputed after every move, removal or change of kept copy.
+- Second level of the map by group, filters, paged lists, real state of the tracker, honest history.
+- Ten identities with a gallery; colours, logo and window icon change at once and are remembered.
+- `scripts/release.py` builds without paths of the computer and checks inside the installer.
 
 ## [0.3.0] — Desktop application (Windows)
 
