@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/design/depth/01-windows.png" alt="FindMyFile overview screen (design reference)" width="860">
+  <img src="docs/screenshots/01-resumen.png" alt="FindMyFile overview screen with sample data" width="860">
 </p>
 
 > **Status: alpha in development.** Windows is the first target and the only one built and tested so far. macOS and Linux builds are planned but **not yet verified**; do not consider them supported until they appear in a release with test evidence. See [Versions and testing](#versions-and-testing).
@@ -52,16 +52,16 @@
 
 ## Screens
 
-The images below are the **approved design references** (monochrome, neobrutalist, 2.5D depth made with flat offset shadows). They use fictitious sample data; the application computes every number from your own scan.
+Screenshots of the **real application** (v0.3.0) rendering **synthetic sample data** from the development-only demo backend (`npm run demo`), so no real person's files or paths appear. In normal use every number comes from your own scan.
 
 | | |
 |---|---|
-| <img src="docs/design/depth/11-seleccion.png" alt="Folder selection" width="420"><br>**Choose folders.** Only the folders you select are analyzed. | <img src="docs/design/depth/12-analisis.png" alt="Analysis in progress" width="420"><br>**Analysis.** Enumerate → group by size → verify content → results. Cancel at any time. |
-| <img src="docs/design/depth/01-windows.png" alt="Overview" width="420"><br>**Overview.** Recoverable estimate, proportional map and inspector. | <img src="docs/design/depth/14-mapa-detalle.png" alt="Map detail" width="420"><br>**Map detail.** Drill into a folder to see which files waste space and where their copies live. |
-| <img src="docs/design/depth/04-buscar.png" alt="Search" width="420"><br>**Search** across the analyzed files. | <img src="docs/design/depth/05-duplicados.png" alt="Duplicates" width="420"><br>**Duplicates** with every path and an explained suggestion. |
-| <img src="docs/design/depth/06-similares.png" alt="Similar files" width="420"><br>**Similar files** are kept apart from exact duplicates. | <img src="docs/design/depth/07-organizar.png" alt="Organize" width="420"><br>**Organize** with a preview of origin, destination and conflicts. |
-| <img src="docs/design/depth/13-confirmacion.png" alt="Confirmation" width="420"><br>**Confirmation.** Review exactly what will change before anything happens. | <img src="docs/design/depth/09-historial.png" alt="History" width="420"><br>**History** of every operation and its result. |
-| <img src="docs/design/depth/08-rastreador.png" alt="Tracker" width="420"><br>**Tracker** (opt-in) for the selected folders. | <img src="docs/design/depth/10-ajustes.png" alt="Settings" width="420"><br>**Settings** and safety policies. |
+| <img src="docs/screenshots/01-resumen.png" alt="Overview" width="420"><br>**Overview.** Recoverable estimate, proportional map by folder, type or age, inspector with the largest redundant files and recommendations. | <img src="docs/screenshots/07-analisis.png" alt="Analysis in progress" width="420"><br>**Analysis.** Enumerate → group by size → verify content → results. A percentage is only shown once the real total is known. Cancel at any time. |
+| <img src="docs/screenshots/02-duplicados.png" alt="Duplicates" width="420"><br>**Duplicates.** Every path of each verified group, the suggested copy to keep and why. Nothing is pre-selected, and the last copy of a group cannot be selected. | <img src="docs/screenshots/03-confirmacion.png" alt="Confirmation" width="420"><br>**Confirmation.** The exact plan: what is kept, what goes to the deletion cache, and when the plan expires. |
+| <img src="docs/screenshots/04-similares.png" alt="Similar files" width="420"><br>**Similar files.** Similar names, different content. Never counted as recoverable; you give the context. | <img src="docs/screenshots/05-organizar.png" alt="Organize" width="420"><br>**Organize.** Recommendations plus a preview of every proposed move, with conflicts blocked. |
+| <img src="docs/screenshots/08-buscar.png" alt="Search" width="420"><br>**Search** across every analyzed file, with its status (kept, duplicate, similar, unique). | <img src="docs/screenshots/06-historial.png" alt="History" width="420"><br>**History.** Every operation with per-file results, plus the deletion cache with one-click restore. |
+
+The approved design references these screens were built from are in [`docs/design/depth/`](docs/design/depth/) (14 mockups, with flat versions in [`docs/design/screens/`](docs/design/screens/)).
 
 The design follows [`docs/design/depth/DEPTH_SPEC.md`](docs/design/depth/DEPTH_SPEC.md): panels cast a solid 3×4 px grey shadow, primary buttons 2×3 px and lift 1 px on hover, dialogs 5×6 px. No gradients, glows or 3D engine, and **no shadows on the data map**, because its areas must stay proportional to real bytes. The 50 custom icons come from [`assets/icon-registry.json`](assets/icon-registry.json); the full catalog is in [`docs/design/screens/00-iconografia.png`](docs/design/screens/00-iconografia.png).
 
@@ -184,7 +184,7 @@ Each version adds a **different kind of test**, so confidence grows layer by lay
 |---|---|---|
 | `0.1.0` | Read-only engine: scan, exact-duplicate verification, keep-copy hierarchy, similar names | Unit tests on synthetic folders, determinism, *no-mutation* check (tree snapshot before/after) |
 | `0.2.0` | Safe operations: single-use plans, deletion cache with limits, restore, organizer moves | Adversarial tests: file changed after scan, kept copy deleted, destination collision, plan reuse, cache eviction |
-| `0.3.0` | Desktop app: Tauri commands and the full UI | Frontend unit tests, release build, launch smoke test of the Windows `.exe`, dependency audit and secret scan, measured benchmarks |
+| `0.3.0` | Desktop app: Tauri commands and the full UI | Frontend unit tests, release build, smoke test of the built `.exe` through its real IPC, visual review against the mockups, dependency and licence audit, secret scan, measured scan benchmark |
 
 **Recommended version: see [CHANGELOG.md](CHANGELOG.md#recommended-version)**, which states which version to use and why, based on the tests that actually ran.
 
@@ -204,12 +204,13 @@ Each version adds a **different kind of test**, so confidence grows layer by lay
 ```bash
 npm ci                      # install the exact frontend dependencies from the lockfile
 npm run tauri dev           # run the app in development mode
+npm run demo                # UI only, in a browser, with a synthetic demo backend (no disk access)
 cargo test --workspace      # run the Rust test suite (synthetic temp folders only)
 npm test                    # run the frontend unit tests
 npm run tauri build         # build the release binary and installers
 ```
 
-On Windows, `npm run tauri build` produces the app executable plus an NSIS setup (`.exe`) and an MSI under `target/release/bundle/`. Builds are unsigned for now, so Windows SmartScreen may warn on first launch.
+On Windows, `npm run tauri build` produces the app executable (`target/release/findmyfile.exe`) and an NSIS installer (`target/release/bundle/nsis/FindMyFile_<version>_x64-setup.exe`, about 2.3 MiB, per-user install, no administrator rights needed). Builds are unsigned for now, so Windows SmartScreen may warn on first launch.
 
 Quality checks run before every push:
 
@@ -229,15 +230,16 @@ gitleaks git
 ├── assets/               brand, custom icons (+ icon-registry.json), installer icons
 ├── crates/fmf-core/      domain logic: scan, duplicate verification, rules, plans, deletion cache
 ├── src-tauri/            Tauri 2 shell: commands, events, capabilities, bundling
-├── src/                  React + TypeScript UI
+├── src/                  React + TypeScript UI (src/dev/demo.ts: synthetic backend for `npm run demo`)
 ├── docs/
 │   ├── design/           approved mockups, 2.5D depth spec and tokens, QA
+│   ├── screenshots/      screenshots of the real app with synthetic data
 │   ├── handoff/          product contract (PRODUCT_SPEC.md) and project state
 │   ├── adr/              architecture decision records
 │   └── AUDIT.md          security and test audit log
 ├── CHANGELOG.md          versions, tests run and the recommended version
 ├── LICENSE               Apache-2.0 (source code)
-└── NOTICE                rights reserved for brand, icons and mockups
+└── NOTICE                rights reserved for brand, icons and mockups; third-party notices
 ```
 
 ## Privacy

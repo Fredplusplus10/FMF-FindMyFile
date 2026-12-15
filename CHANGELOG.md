@@ -9,6 +9,62 @@ To be stated once the desktop application is built and verified (see the last en
 
 ---
 
+## [0.3.0] — Desktop application (Windows)
+
+### Added
+- `src-tauri`: Tauri 2 shell with 23 typed commands. The interface only sends opaque IDs; folders come
+  from an allow-list (OS known folders and the native folder dialog) and every path is resolved in Rust.
+  Capabilities: `core:default` only. Content Security Policy: no remote scripts, styles, fonts or connections.
+- One pending plan at a time, removed from memory by `execute_plan` (a plan ID works once). The history
+  journal entry is appended **before** any change and completed afterwards, so an interrupted run is visible.
+- Deletion cache in the app's local data folder, excluded from scans; size/age limits are applied at start,
+  after each plan and when the limits change. Evicted entries go to the OS trash (crate `trash`).
+- Opt-in tracker (crate `notify`): records new, modified, moved and deleted files and marks results as
+  outdated. It never acts on files.
+- React + TypeScript interface built from the 14 approved mockups: folder selection, analysis progress,
+  overview with a squarified treemap (areas equal to the data, no shadows on cells), search, duplicates,
+  similar files with context, organizer, tracker, history with cache restore, settings, confirmation.
+- Self-hosted Inter typeface (SIL OFL 1.1; licence and NOTICE are installed with the app).
+- `npm run demo`: development-only synthetic backend for UI review and screenshots. Production bundles do
+  not contain it (the production bundle hash is identical with and without the demo module).
+- `crates/fmf-core/examples/bench.rs`: reproducible scan benchmark on a synthetic temporary tree.
+
+### Why these choices
+- **Tauri instead of Electron**: the installer is 2.28 MiB because it uses the system WebView2 instead of
+  shipping Chromium, and the trusted code (file access) stays in Rust behind a narrow command list.
+- **No percentage before totals exist**: the enumeration phase shows a file count and an indeterminate bar;
+  a number appears only during verification, when the real total is known.
+- **Selection is empty by default** and the last unselected copy of a group cannot be selected, so the UI
+  mirrors the engine rule (never remove every copy) instead of relying only on the backend refusal.
+
+### Tests (type: integration and visual, plus benchmark)
+```text
+cargo test --workspace --locked            -> 37 passed (20 engine + 17 safety), 0 failed
+npm test (node --test)                     -> 6 passed (treemap areas proportional, inside bounds,
+                                              no overlap, empty input; byte and percent formatting)
+tsc --noEmit                               -> 0 errors
+cargo clippy --workspace --all-targets -- -D warnings -> 0 warnings
+npm run tauri build                        -> target/release/findmyfile.exe + NSIS installer (2.28 MiB)
+```
+- **Smoke test of the built `.exe` through its real IPC** (WebView2 remote debugging on 127.0.0.1, local
+  only): window title and 8 tabs present; 6 candidate folders, settings, cache and history load; unknown
+  folder IDs, unknown plan IDs, out-of-range limits and invalid context values are rejected with a message.
+- **Visual review**: every screen rendered at 1320×860 with synthetic data and compared with the mockups;
+  fixed before release: panels overflowing the window in Duplicates, raw OS folder names in Organize,
+  "0 files" shown while loading in Search, non-sticky table headers.
+- **Benchmark** (AMD Ryzen 7 260, NVMe SSD, 31 GB RAM, Windows 11, 4 hashing threads, warm OS cache
+  because the files were just written):
+
+| Synthetic tree | Files | Data | Verified groups | Scan time | Rate |
+|---|---:|---:|---:|---:|---:|
+| `bench` (default) | 20,020 | 1.3 GiB | 2,010 | 2.10 s | 9,540 files/s |
+| `bench -- 100000 128` | 100,020 | 2.8 GiB | 10,010 | 6.24 s | 16,041 files/s |
+
+Not tested yet: a full scan through the packaged interface on real folders (not run, to avoid reading
+personal files), cold-cache and HDD performance, macOS and Linux builds, 150 %/200 % display scaling.
+
+---
+
 ## [0.2.0] — Safe operations: plans, deletion cache, organizer moves
 
 ### Added
