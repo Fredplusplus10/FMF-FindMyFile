@@ -52,7 +52,7 @@ export default function Selection({ onStarted }: { onStarted: () => void }) {
     <div className="page fit">
       <PageHead title="¿Qué carpetas quieres analizar?" sub="El análisis examina archivos sin modificarlos." />
       {error && <ErrorBox message={error} />}
-      <div className="cols cols-inspector" style={{ gridTemplateColumns: "1fr minmax(300px, 32%)" }}>
+      <div className="cols cols-scope">
         <section className="panel" aria-labelledby="sel-title">
           <h2 className="panel-title" id="sel-title">Seleccionar carpetas</h2>
           <div className="list-rows grow">

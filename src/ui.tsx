@@ -1,10 +1,11 @@
 // Shared screen pieces and the app-wide context (navigation, refresh, messages).
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
-import { errorText, type FileEntry, type Plan, type Root, type Status } from "./lib/api";
+import { errorText, PAGE_SIZE, type BucketRef, type FileEntry, type KeepReason, type Place, type Plan, type Root, type Status } from "./lib/api";
+import type { Identity } from "./lib/identity";
 
 export type View = "overview" | "search" | "duplicates" | "similar" | "organize" | "tracker" | "history" | "settings";
-export interface NavOpts { root?: number | null; group?: number; file?: number }
+export interface NavOpts { bucket?: BucketRef | null; group?: number; file?: number }
 
 export interface AppCtx {
   status: Status | null;
@@ -16,6 +17,13 @@ export interface AppCtx {
   analyze: () => void;
   rescan: () => void;
   notify: (message: string) => void;
+  /** Like `notify`, for something that went wrong. */
+  fail: (error: unknown) => void;
+  reveal: (place: Place) => void;
+  /** Results changed without a new analysis. */
+  refresh: () => void;
+  identity: Identity;
+  setIdentity: (id: string) => void;
 }
 
 export const Ctx = createContext<AppCtx | null>(null);
@@ -41,10 +49,13 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T |
   return { data, error, reload: () => setTick((t) => t + 1) };
 }
 
-export function PageHead({ title, sub }: { title: string; sub: ReactNode }) {
+/** `focus` moves the reading position to the title, for screens that replace the one in use. */
+export function PageHead({ title, sub, focus }: { title: string; sub: ReactNode; focus?: boolean }) {
+  const h1 = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (focus) h1.current?.focus(); }, [focus]);
   return (
     <header className="page-head">
-      <h1>{title}</h1>
+      <h1 ref={h1} tabIndex={focus ? -1 : undefined}>{title}</h1>
       <p>{sub}</p>
     </header>
   );
@@ -103,7 +114,39 @@ export function placePath(path: string, roots: Root[]): string {
   return root ? [root.label, ...parts].join(" / ") : parts.slice(-2).join(" / ");
 }
 
-export const KEEP_REASON: Record<string, string> = {
+export const KEEP_REASON: Record<KeepReason, string> = {
   outside_downloads: "Fuera de Descargas · conservación sugerida",
   oldest: "Copia más antigua · conservación sugerida",
+  shortest_path: "Misma fecha que otra copia, ruta más corta · conservación sugerida",
+  chosen: "Elegida por ti para conservar",
 };
+
+const ROOT_ICON: Record<string, IconName> = {
+  Descargas: "downloads", "Vídeos": "videos", "Imágenes": "images", Documentos: "documents", Escritorio: "desktop", "Música": "audio",
+};
+export const rootIcon = (label: string | undefined): IconName => ROOT_ICON[label ?? ""] ?? "folder";
+
+/** Previous / next buttons; nothing when everything fits on one page. */
+export function Pager({ page, total, onPage }: { page: number; total: number; onPage: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (pages === 1) return null;
+  return (
+    <nav className="row pager" aria-label="Páginas">
+      <button className="btn btn-sm" disabled={page === 0} onClick={() => onPage(page - 1)}><Icon name="back" size={16} />Anterior</button>
+      <span className="muted num">{page + 1} / {pages}</span>
+      <button className="btn btn-sm" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>Siguiente<Icon name="arrow" size={16} /></button>
+    </nav>
+  );
+}
+
+/** Shown wherever files could be changed, when this window is not allowed to. */
+export function WriteBlock() {
+  const { status } = useApp();
+  if (!status?.write_block) return null;
+  return (
+    <div className="error" role="note">
+      <Icon name="lock" />
+      <span>{status.write_block}</span>
+    </div>
+  );
+}

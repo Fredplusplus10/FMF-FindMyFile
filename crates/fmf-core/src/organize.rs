@@ -39,6 +39,7 @@ impl KnownDirs {
 #[derive(Debug, Clone, Serialize)]
 pub struct MovePreview {
     pub file: FileId,
+    pub category: Category,
     pub from: String,
     #[serde(skip)]
     pub to: PathBuf,
@@ -179,6 +180,7 @@ pub fn preview_moves(files: &[FileEntry], dirs: &KnownDirs) -> Vec<MovePreview> 
         };
         out.push(MovePreview {
             file: f.id,
+            category: f.category,
             from: f.display.clone(),
             to_display: to.display().to_string(),
             to,

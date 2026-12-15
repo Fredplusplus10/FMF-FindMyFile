@@ -15,8 +15,8 @@
         "title": "FindMyFile",
         "width": 1320,
         "height": 860,
-        "minWidth": 1024,
-        "minHeight": 680,
+        "minWidth": 640,
+        "minHeight": 480,
         "center": true
       }
     ],

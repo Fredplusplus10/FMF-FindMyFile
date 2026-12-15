@@ -1,64 +1,60 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Icon, type IconName } from "../Icon";
-import { api, errorText, type Change } from "../lib/api";
+import { Icon } from "../Icon";
+import { api, type Change } from "../lib/api";
 import { clock, count } from "../lib/format";
-import { NoResults, PageHead, placePath, useApp } from "../ui";
-
-const ROOT_ICON: Record<string, IconName> = {
-  Descargas: "downloads", "Vídeos": "videos", "Imágenes": "images", Documentos: "documents", Escritorio: "desktop", "Música": "audio",
-};
+import { ErrorBox, NoResults, PageHead, placePath, rootIcon, useApp } from "../ui";
 
 export default function Tracker() {
-  const { status, notify, rescan } = useApp();
+  const { status, notify, fail, rescan } = useApp();
   const [changes, setChanges] = useState<Change[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const load = () => api.changes().then(setChanges, () => undefined);
+    const load = () => api.changes().then(setChanges, fail);
     void load();
     const off = listen("watch-change", () => void load());
     return () => void off.then((un) => un());
-  }, []);
+  }, [fail]);
 
   if (!status?.has_results) return <div className="page"><NoResults /></div>;
-  const watching = status.watching;
-  const roots = status.roots;
+  const { roots, watched } = status;
+  const watching = watched.length > 0;
 
   const toggle = async () => {
     setBusy(true);
-    try {
-      await api.setWatch(!watching);
-      notify(watching ? "Seguimiento en pausa." : "Seguimiento activo. Solo se registran cambios; no se toca ningún archivo.");
-    } catch (e) {
-      notify(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    await api.setWatch(!watching).then(
+      () => notify(watching ? "Seguimiento en pausa." : "Seguimiento activo. Solo se registran cambios; no se toca ningún archivo."), fail);
+    setBusy(false);
   };
+  // Never claims that the index matches the disk: it only knows what it has been told.
+  const state = status.stale ? "Hay cambios desde el último análisis: vuelve a analizar para ver cifras exactas."
+    : watching ? "Sin cambios detectados en las carpetas observadas."
+      : "Sin seguimiento: puede haber cambios que no se han registrado.";
 
   return (
     <div className="page fit">
       <PageHead title="Observa qué cambia en tus carpetas." sub="Seguimiento del índice · No realiza cambios sobre archivos." />
-      <section className="panel banner" style={{ flexDirection: "row", padding: "16px 20px" }}>
+      <section className="panel banner" style={{ padding: "16px 20px" }}>
         <Icon name="watcher" size={30} />
         <div className="grow">
           <h2 className="panel-title">{watching ? "Seguimiento activo" : "Seguimiento pausado"}</h2>
-          <p className="note">{watching ? "Los cambios en las carpetas analizadas aparecen aquí al momento." : "Actívalo cuando quieras saber qué cambia desde el último análisis."}</p>
+          <p className="note">{watching ? "Los cambios en las carpetas observadas aparecen aquí." : "Actívalo cuando quieras saber qué cambia desde ahora."}</p>
         </div>
         <button className="btn btn-primary btn-wide" disabled={busy} onClick={toggle}>
           <Icon name={watching ? "pause" : "play"} />{watching ? "Pausar seguimiento" : "Activar seguimiento"}
         </button>
       </section>
-      <div className="cols cols-sidebar" style={{ gridTemplateColumns: "minmax(280px, 31%) 1fr" }}>
+      {status.tracker_warning && <ErrorBox message={status.tracker_warning} />}
+      <div className="cols cols-narrow">
         <section className="panel" aria-labelledby="watched-title">
-          <h2 className="panel-title" id="watched-title">Carpetas observadas</h2>
+          <h2 className="panel-title" id="watched-title">Carpetas analizadas</h2>
           <div className="list-rows">
             {roots.map((r) => (
               <div key={r.display} className="list-row" style={{ padding: "13px 0" }} title={r.display}>
-                <Icon name={ROOT_ICON[r.label] ?? "folder"} size={22} />
+                <Icon name={rootIcon(r.label)} size={22} />
                 <strong className="grow" style={{ fontSize: 16 }}>{r.label}</strong>
-                <span className="muted">Incluida</span>
+                <span className="muted">{watched.includes(r.display) ? "Observada" : watching ? "Sin observar" : "En pausa"}</span>
               </div>
             ))}
           </div>
@@ -79,10 +75,10 @@ export default function Tracker() {
                 ))}
               </tbody>
             </table>
-            {!changes.length && <p className="note" style={{ padding: 16 }}>{watching ? "Sin cambios desde que se activó el seguimiento." : "No hay cambios registrados."}</p>}
+            {!changes.length && <p className="note" style={{ padding: 16 }}>No hay cambios registrados.</p>}
           </div>
-          <div className="spread">
-            <span className="note">{status.stale ? "El índice está desactualizado: vuelve a analizar para ver cifras exactas." : "El índice coincide con el último análisis."}</span>
+          <div className="spread wrap">
+            <span className="note" aria-live="polite">{state}</span>
             <button className="btn btn-primary btn-wide" onClick={rescan}><Icon name="refresh" />Actualizar índice</button>
           </div>
         </section>

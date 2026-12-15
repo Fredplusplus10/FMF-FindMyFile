@@ -1,43 +1,44 @@
 import { useEffect, useState } from "react";
-import { Icon } from "../Icon";
-import { api, errorText } from "../lib/api";
+import { Icon, fileIcon } from "../Icon";
+import { api } from "../lib/api";
 import { count } from "../lib/format";
-import { ErrorBox, NoResults, PageHead, placePath, useApp, useLoad } from "../ui";
+import { ErrorBox, NoResults, PageHead, Pager, placePath, useApp, useLoad } from "../ui";
+
+const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 export default function Organize() {
-  const { status, version, review, notify } = useApp();
-  const { data, error } = useLoad(api.organize, [version]);
+  const { status, version, review, fail } = useApp();
+  const [page, setPage] = useState(0);
+  const ready = Boolean(status?.has_results);
+  const { data, error } = useLoad(() => (ready ? api.organize(page) : Promise.resolve(null)), [page, version, ready]);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setChosen(new Set()); }, [data]);
+  useEffect(() => { setChosen(new Set()); setPage(0); }, [version]);
 
   if (!status?.has_results) return <div className="page"><NoResults /></div>;
-  const moves = data?.moves ?? [];
-  const ready = moves.filter((m) => !m.conflict);
-  const conflicts = moves.length - ready.length;
-  const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
+  const movable = data?.ready ?? [];
+  // A destination may have been taken meanwhile: only what is still ready counts.
+  const selected = movable.filter((id) => chosen.has(id));
+  const total = data?.moves.total ?? 0;
+  const conflicts = total - movable.length;
+  const all = selected.length === movable.length;
   const toggle = (id: number) => setChosen((s) => {
     const next = new Set(s);
-    if (next.has(id)) next.delete(id); else next.add(id);
+    if (!next.delete(id)) next.add(id);
     return next;
   });
 
   const submit = async () => {
     setBusy(true);
-    try {
-      review(await api.organizePlan([...chosen]), "organize");
-    } catch (e) {
-      notify(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    await api.organizePlan(selected).then((plan) => review(plan, "organize"), fail);
+    setBusy(false);
   };
 
   return (
     <div className="page fit">
       <PageHead title="Ordena sin perder el control." sub="Prepara un plan de movimientos. Los archivos no se modifican hasta que lo apruebes." />
       {error && <ErrorBox message={error} />}
-      <div className="cols cols-sidebar" style={{ gridTemplateColumns: "minmax(300px, 32%) 1fr" }}>
+      <div className="cols cols-side">
         <section className="panel" aria-labelledby="rec-title">
           <h2 className="panel-title" id="rec-title">Recomendaciones</h2>
           <div className="list-rows grow">
@@ -56,11 +57,11 @@ export default function Organize() {
           </div>
         </section>
         <section className="panel" aria-labelledby="prev-title">
-          <div className="spread">
-            <h2 className="panel-title" id="prev-title">Vista previa · {count(moves.length)} movimientos</h2>
-            {ready.length > 0 && (
-              <button className="btn btn-sm" onClick={() => setChosen(chosen.size === ready.length ? new Set() : new Set(ready.map((m) => m.file)))}>
-                {chosen.size === ready.length ? "Quitar selección" : "Seleccionar todos los preparados"}
+          <div className="spread wrap">
+            <h2 className="panel-title" id="prev-title">Vista previa · {count(total)} movimientos</h2>
+            {movable.length > 0 && (
+              <button className="btn btn-sm" onClick={() => setChosen(all ? new Set() : new Set(movable))}>
+                {all ? "Quitar selección" : `Seleccionar los ${count(movable.length)} preparados`}
               </button>
             )}
           </div>
@@ -68,29 +69,30 @@ export default function Organize() {
             <table className="table">
               <thead><tr><th style={{ width: 44 }}><span className="sr-only">Incluir</span></th><th>Archivo</th><th>Origen</th><th>Destino</th><th>Estado</th></tr></thead>
               <tbody>
-                {moves.map((m) => (
+                {data?.moves.items.map((m) => (
                   <tr key={m.file} aria-selected={chosen.has(m.file)}>
                     <td>
-                      <input type="checkbox" aria-label={`Incluir ${name(m.from)}`} disabled={!!m.conflict} checked={chosen.has(m.file)}
+                      <input type="checkbox" aria-label={`Incluir ${name(m.from)}`} disabled={!!m.conflict} checked={!m.conflict && chosen.has(m.file)}
                         onChange={() => toggle(m.file)} style={{ width: 18, height: 18 }} />
                     </td>
-                    <td className="name"><span className="row"><Icon name="files" size={18} /><span className="trunc" style={{ maxWidth: 220 }}>{name(m.from)}</span></span></td>
+                    <td className="name"><span className="row"><Icon name={fileIcon({ name: m.from, category: m.category })} size={18} /><span className="trunc" style={{ maxWidth: 220 }} title={m.from}>{name(m.from)}</span></span></td>
                     <td className="trunc" style={{ maxWidth: 170 }} title={m.from}>{placePath(m.from, status.roots)}</td>
                     <td>
                       <div className="trunc" style={{ maxWidth: 260 }} title={m.to_display}>{placePath(m.to_display, status.roots)}</div>
                       <div className="muted" style={{ fontSize: 12.5 }}>{m.reason}</div>
                     </td>
-                    <td>{m.conflict ? <span title={m.conflict}>Conflicto</span> : "Preparado"}</td>
+                    <td>{m.conflict ? <>Conflicto<div className="muted" style={{ fontSize: 12.5 }}>{m.conflict}</div></> : "Preparado"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {data && !moves.length && <p className="note" style={{ padding: 16 }}>No hay archivos sueltos que mover en Descargas ni en Escritorio.</p>}
+            {data && !total && <p className="note" style={{ padding: 16 }}>No hay archivos sueltos que mover en Descargas ni en Escritorio.</p>}
           </div>
-          <div className="spread">
-            <strong>{count(ready.length)} movimientos preparados · {count(conflicts)} {conflicts === 1 ? "conflicto" : "conflictos"} por resolver</strong>
-            <button className="btn btn-primary btn-wide" disabled={!chosen.size || busy} onClick={submit}>
-              <Icon name="arrow" />Revisar movimientos ({count(chosen.size)})
+          <Pager page={page} total={total} onPage={setPage} />
+          <div className="spread wrap">
+            <strong>{count(movable.length)} movimientos preparados · {count(conflicts)} {conflicts === 1 ? "conflicto" : "conflictos"} por resolver</strong>
+            <button className="btn btn-primary btn-wide" disabled={!selected.length || busy} onClick={submit}>
+              <Icon name="arrow" />Revisar movimientos ({count(selected.length)})
             </button>
           </div>
         </section>

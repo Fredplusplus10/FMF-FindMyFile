@@ -28,6 +28,10 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   );
 }
 
+/** Icon of one file: PDF has its own, the rest follow the category. */
+export const fileIcon = (f: { name: string; category: string }): IconName =>
+  (f.name.toLowerCase().endsWith(".pdf") ? "pdf" : CATEGORY_ICON[f.category] ?? "files");
+
 export const CATEGORY_ICON: Record<string, IconName> = {
   image: "images", video: "videos", audio: "audio", document: "documents", spreadsheet: "sheet",
   presentation: "presentation", archive: "archive", installer: "files", code: "code", other: "files",
