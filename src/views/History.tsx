@@ -67,7 +67,7 @@ function Operations() {
                 </tr>,
                 open === r.id && (
                   <tr key={`${r.id}-d`}>
-                    <td colSpan={6} style={{ background: "var(--canvas)" }}>
+                    <td colSpan={6} style={{ background: "var(--background)" }}>
                       <div className="list-rows">
                         {r.items.map((i, n) => (
                           <div key={n} className="list-row" style={{ alignItems: "flex-start" }}>

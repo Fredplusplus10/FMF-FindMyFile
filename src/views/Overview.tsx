@@ -109,7 +109,7 @@ function Loaded({ data }: { data: Data }) {
 
 function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
   return (
-    <div style={{ borderLeft: "1px solid var(--rule)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ borderLeft: "1px solid var(--divider)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="row" style={{ gap: 14 }}><Icon name={icon} size={30} /><span className="metric num">{value}</span></div>
       <span className="muted">{label}</span>
     </div>
@@ -189,7 +189,7 @@ function Inspector({ dim, bucket, total, roots, icon, onReview }: {
     <aside className="panel" aria-labelledby="insp-title">
       <div>
         <div className="row" style={{ gap: 12 }}><Icon name={icon} size={30} /><h2 className="panel-title-lg" id="insp-title">{bucket.label}</h2></div>
-        <p className="note path" style={{ marginTop: 4, paddingBottom: 10, borderBottom: "1px solid var(--rule)" }}>{where}</p>
+        <p className="note path" style={{ marginTop: 4, paddingBottom: 10, borderBottom: "1px solid var(--divider)" }}>{where}</p>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
         <div><div className="metric num">{bytes(bucket.bytes)}</div><div className="caps" style={{ textTransform: "none" }}>Redundantes</div></div>

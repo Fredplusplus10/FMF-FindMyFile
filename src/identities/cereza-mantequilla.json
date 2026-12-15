@@ -1,0 +1,60 @@
+{
+  "id": "cereza-mantequilla",
+  "name": "Cereza & Mantequilla",
+  "description": "Rojo cereza y amarillo mantequilla sobre crema: cálida, cercana y con carácter.",
+  "scheme": "light",
+  "swatches": {
+    "primary": "#CE3850",
+    "secondary": "#F9DD83",
+    "complementary": "#FFF7E4",
+    "origin": [
+      "#48212B",
+      "#AD2D46"
+    ]
+  },
+  "tokens": {
+    "background": "#fff7e4",
+    "surface": "#fffaeb",
+    "surface-raised": "#fffdf9",
+    "surface-alt": "#fff7dd",
+    "surface-muted": "#f6e8bb",
+    "surface-selected": "#ffdfe0",
+    "surface-hover": "#fcf0cb",
+    "text-primary": "#48212b",
+    "text-secondary": "#784c56",
+    "text-on-primary": "#ffffff",
+    "text-on-selection": "#ffffff",
+    "border": "#48212b",
+    "divider": "#ddc7cb",
+    "outline": "#c6a8ae",
+    "outline-hover": "#ab878e",
+    "shadow": "#81555e",
+    "shadow-strong": "#48212b",
+    "shadow-overlay": "#693f49",
+    "primary": "#ce3850",
+    "primary-hover": "#c02945",
+    "primary-pressed": "#b2163a",
+    "secondary": "#f9dd83",
+    "accent": "#ce3850",
+    "focus": "#ad2d46",
+    "selection": "#ad2d46",
+    "chart-series-1": "#efa8ab",
+    "chart-series-2": "#f6c6c8",
+    "chart-series-3": "#fce2e3",
+    "chart-series-4": "#fffaeb",
+    "chart-background": "#f6e8bb",
+    "chart-hover": "#f9dd83"
+  },
+  "brand": {
+    "shadow": "#48212B",
+    "stroke": "#48212B",
+    "rear": "#F9DD83",
+    "front": "#CE3850",
+    "fold": "#F9DD83",
+    "letter": "#FFFFFF",
+    "word": "#48212B",
+    "accent": "#AD2D46",
+    "tile": "#FFF7E4",
+    "tileInk": "#48212B"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "id": "coral-arena",
+  "name": "Coral & Arena",
+  "description": "Coral y arena en tonos análogos: ligera, cálida y tranquila para ordenar sin prisa.",
+  "scheme": "light",
+  "swatches": {
+    "primary": "#E47966",
+    "secondary": "#E8D0A7",
+    "complementary": "#FCF5E9",
+    "origin": [
+      "#47302A",
+      "#A94437",
+      "#181818"
+    ]
+  },
+  "tokens": {
+    "background": "#fcf5e9",
+    "surface": "#fbf2e3",
+    "surface-raised": "#fffbf5",
+    "surface-alt": "#f9efdd",
+    "surface-muted": "#f0dfc3",
+    "surface-selected": "#fed3ca",
+    "surface-hover": "#f7e9d2",
+    "text-primary": "#47302a",
+    "text-secondary": "#674e48",
+    "text-on-primary": "#24100b",
+    "text-on-selection": "#ffffff",
+    "border": "#47302a",
+    "divider": "#d8c6c1",
+    "outline": "#bda59e",
+    "outline-hover": "#a2847d",
+    "shadow": "#765c56",
+    "shadow-strong": "#47302a",
+    "shadow-overlay": "#5f4640",
+    "primary": "#e47966",
+    "primary-hover": "#d66d5a",
+    "primary-pressed": "#c8604f",
+    "secondary": "#e8d0a7",
+    "accent": "#a94437",
+    "focus": "#a94437",
+    "selection": "#a94437",
+    "chart-series-1": "#f2a89a",
+    "chart-series-2": "#e8d0a7",
+    "chart-series-3": "#fedcd4",
+    "chart-series-4": "#fbf2e3",
+    "chart-background": "#f0dfc3",
+    "chart-hover": "#fcc1b5"
+  },
+  "brand": {
+    "shadow": "#47302A",
+    "stroke": "#47302A",
+    "rear": "#E8D0A7",
+    "front": "#E47966",
+    "fold": "#E8D0A7",
+    "letter": "#181818",
+    "word": "#47302A",
+    "accent": "#A94437",
+    "tile": "#FCF5E9",
+    "tileInk": "#47302A"
+  }
+}
