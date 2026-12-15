@@ -1,0 +1,11 @@
+FindMyFile (FMF)
+
+Source code in this repository is licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+Exception: the FindMyFile name, logo, application icon, the custom icon set
+and the design mockups (everything under assets/ and docs/design/) are NOT
+covered by the Apache License. All rights to these files are reserved by the
+FindMyFile authors until a separate licensing decision is published. They are
+included so the application can be built from source; do not reuse them to
+brand other products.

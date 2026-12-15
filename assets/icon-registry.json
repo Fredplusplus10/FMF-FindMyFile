@@ -1,0 +1,202 @@
+{
+  "age": {
+    "svg": "assets/icons/age.svg",
+    "label": "Antigüedad"
+  },
+  "appearance": {
+    "svg": "assets/icons/appearance.svg",
+    "label": "Apariencia"
+  },
+  "archive": {
+    "svg": "assets/icons/archive.svg",
+    "label": "ZIP"
+  },
+  "arrow": {
+    "svg": "assets/icons/arrow.svg",
+    "label": "Siguiente"
+  },
+  "audio": {
+    "svg": "assets/icons/audio.svg",
+    "label": "Audio"
+  },
+  "back": {
+    "svg": "assets/icons/back.svg",
+    "label": "Volver"
+  },
+  "check": {
+    "svg": "assets/icons/check.svg",
+    "label": "Verificar / aprobar"
+  },
+  "close": {
+    "svg": "assets/icons/close.svg",
+    "label": "Cerrar"
+  },
+  "code": {
+    "svg": "assets/icons/code.svg",
+    "label": "Código"
+  },
+  "copies": {
+    "svg": "assets/icons/copies.svg",
+    "label": "Copias redundantes"
+  },
+  "desktop": {
+    "svg": "assets/icons/desktop.svg",
+    "label": "Escritorio"
+  },
+  "documents": {
+    "svg": "assets/icons/documents.svg",
+    "label": "Documento"
+  },
+  "downloads": {
+    "svg": "assets/icons/downloads.svg",
+    "label": "Descargas"
+  },
+  "duplicates": {
+    "svg": "assets/icons/duplicates.svg",
+    "label": "Duplicados"
+  },
+  "file-type": {
+    "svg": "assets/icons/file-type.svg",
+    "label": "Tipo de archivo"
+  },
+  "files": {
+    "svg": "assets/icons/files.svg",
+    "label": "Archivos"
+  },
+  "filter": {
+    "svg": "assets/icons/filter.svg",
+    "label": "Filtro"
+  },
+  "folder": {
+    "svg": "assets/icons/folder.svg",
+    "label": "Carpeta"
+  },
+  "grid": {
+    "svg": "assets/icons/grid.svg",
+    "label": "Cuadrícula"
+  },
+  "group-size": {
+    "svg": "assets/icons/group-size.svg",
+    "label": "Agrupar por tamaño"
+  },
+  "groups": {
+    "svg": "assets/icons/groups.svg",
+    "label": "Grupos verificados"
+  },
+  "help": {
+    "svg": "assets/icons/help.svg",
+    "label": "Ayuda"
+  },
+  "history": {
+    "svg": "assets/icons/history.svg",
+    "label": "Historial"
+  },
+  "images": {
+    "svg": "assets/icons/images.svg",
+    "label": "Imagen"
+  },
+  "keep": {
+    "svg": "assets/icons/keep.svg",
+    "label": "Conservar"
+  },
+  "list": {
+    "svg": "assets/icons/list.svg",
+    "label": "Lista"
+  },
+  "lock": {
+    "svg": "assets/icons/lock.svg",
+    "label": "Bloqueo"
+  },
+  "minus": {
+    "svg": "assets/icons/minus.svg",
+    "label": "Reducir"
+  },
+  "move": {
+    "svg": "assets/icons/move.svg",
+    "label": "Mover"
+  },
+  "organize": {
+    "svg": "assets/icons/organize.svg",
+    "label": "Organizar"
+  },
+  "overview": {
+    "svg": "assets/icons/overview.svg",
+    "label": "Resumen"
+  },
+  "pause": {
+    "svg": "assets/icons/pause.svg",
+    "label": "Pausa"
+  },
+  "pdf": {
+    "svg": "assets/icons/pdf.svg",
+    "label": "PDF"
+  },
+  "play": {
+    "svg": "assets/icons/play.svg",
+    "label": "Activar"
+  },
+  "plus": {
+    "svg": "assets/icons/plus.svg",
+    "label": "Añadir"
+  },
+  "presentation": {
+    "svg": "assets/icons/presentation.svg",
+    "label": "Presentación"
+  },
+  "refresh": {
+    "svg": "assets/icons/refresh.svg",
+    "label": "Actualizar índice"
+  },
+  "reveal": {
+    "svg": "assets/icons/reveal.svg",
+    "label": "Abrir ubicación"
+  },
+  "scan": {
+    "svg": "assets/icons/scan.svg",
+    "label": "Analizar"
+  },
+  "search": {
+    "svg": "assets/icons/search.svg",
+    "label": "Buscar"
+  },
+  "select": {
+    "svg": "assets/icons/select.svg",
+    "label": "Seleccionado"
+  },
+  "settings": {
+    "svg": "assets/icons/settings.svg",
+    "label": "Ajustes"
+  },
+  "sheet": {
+    "svg": "assets/icons/sheet.svg",
+    "label": "Hoja de cálculo"
+  },
+  "similar-groups": {
+    "svg": "assets/icons/similar-groups.svg",
+    "label": "Grupos similares"
+  },
+  "similar": {
+    "svg": "assets/icons/similar.svg",
+    "label": "Similares"
+  },
+  "storage": {
+    "svg": "assets/icons/storage.svg",
+    "label": "Disco"
+  },
+  "trash": {
+    "svg": "assets/icons/trash.svg",
+    "label": "Papelera"
+  },
+  "videos": {
+    "svg": "assets/icons/videos.svg",
+    "label": "Vídeo"
+  },
+  "warning": {
+    "svg": "assets/icons/warning.svg",
+    "label": "Aviso"
+  },
+  "watcher": {
+    "svg": "assets/icons/watcher.svg",
+    "label": "Rastreador"
+  }
+}

@@ -1,0 +1,20 @@
+/* FMF / provisional monochrome 2.5D reference. Not application code. */
+:root {
+  --fmf-ink: #181818;
+  --fmf-paper: #FFFFFF;
+  --fmf-canvas: #F5F5F5;
+  --fmf-depth-panel: 3px 4px 0 #BDBDBD;
+  --fmf-depth-action: 2px 3px 0 #737373;
+  --fmf-depth-overlay: 5px 6px 0 #A6A6A6;
+  --fmf-radius: 5px;
+  --fmf-motion: 120ms;
+}
+.fmf-panel { background:var(--fmf-paper); border:1px solid var(--fmf-ink); border-radius:var(--fmf-radius); box-shadow:var(--fmf-depth-panel); }
+.fmf-primary { color:var(--fmf-paper); background:var(--fmf-ink); border:1px solid var(--fmf-ink); border-radius:4px; box-shadow:var(--fmf-depth-action); transition:transform var(--fmf-motion) ease-out,box-shadow var(--fmf-motion) ease-out; }
+@media (hover:hover) { .fmf-primary:not(:disabled):hover { transform:translate(-1px,-1px); box-shadow:3px 4px 0 #737373; } }
+.fmf-primary:not(:disabled):active { transform:translate(2px,3px); box-shadow:none; }
+.fmf-primary:disabled { opacity:.55; box-shadow:none; }
+.fmf-primary:focus-visible { outline:2px solid var(--fmf-ink); outline-offset:4px; }
+.fmf-overlay { box-shadow:var(--fmf-depth-overlay); }
+.fmf-chart-cell, .fmf-table-row, .fmf-icon { box-shadow:none; }
+@media (prefers-reduced-motion:reduce) { .fmf-primary { transition:none; } .fmf-primary:not(:disabled):hover,.fmf-primary:not(:disabled):active { transform:none; } }

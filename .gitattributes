@@ -1,0 +1,9 @@
+# Source files: normalized to LF on every platform.
+* text=auto eol=lf
+
+# Brand, icons and design references must stay byte-identical to their SHA-256 manifests.
+assets/** -text
+docs/design/** -text
+*.png binary
+*.ico binary
+*.icns binary
