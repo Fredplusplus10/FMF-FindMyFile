@@ -187,8 +187,16 @@ async fn save_limits(s: State<'_, Session>, max_gb: f64, max_days: i64) -> Res<S
 }
 
 #[tauri::command]
-async fn set_identity(s: State<'_, Session>, id: String) -> Res<()> {
-    s.set_identity(&id)
+async fn set_identity(app: AppHandle, s: State<'_, Session>, id: String) -> Res<()> {
+    let saved = s.set_identity(&id);
+    show_icon(&app, &id);
+    saved
+}
+
+fn show_icon(app: &AppHandle, id: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        icons::apply(&window, id);
+    }
 }
 
 fn on_changes(app: &AppHandle) -> impl Fn(tracker::Batch) + Send + 'static {
@@ -226,7 +234,9 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_local_data_dir()?;
             let writes = cfg!(feature = "writes");
-            app.manage(Session::open(data_dir, KnownDirs::from_os(), writes)?);
+            let session = Session::open(data_dir, KnownDirs::from_os(), writes)?;
+            show_icon(app.handle(), &session.settings().identity);
+            app.manage(session);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
