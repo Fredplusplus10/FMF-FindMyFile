@@ -9,7 +9,7 @@ use crate::cache::DeletionCache;
 use crate::fsops::{self, Locked, Target};
 use crate::history::new_id;
 use crate::organize::MovePreview;
-use crate::scan::{ScanReport, suggest_keeper};
+use crate::scan::ScanReport;
 use crate::{FileId, is_within};
 use serde::Serialize;
 use std::collections::hash_map::Entry;
@@ -198,7 +198,7 @@ pub fn cleanup_plan(r: &ScanReport, selected: &[FileId], now: i64) -> Result<Pla
             return Err(PlanError::HardLinked(id));
         }
         if let Entry::Vacant(slot) = kept.entry(gi) {
-            let (suggested, _) = suggest_keeper(&r.files, &g.members);
+            let (suggested, _) = r.keeper(g);
             let keep = if selected.contains(&suggested) {
                 *g.members
                     .iter()

@@ -83,6 +83,9 @@ pub struct DupGroup {
     pub size: u64,
     pub hash: String,
     pub members: Vec<FileId>,
+    /// Copy the user wants to keep instead of the suggested one.
+    #[serde(skip)]
+    pub chosen: Option<FileId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -183,6 +186,7 @@ impl ScanReport {
             self.files[i].alias_of = (heir != i).then_some(heir);
         }
         for g in &mut self.groups {
+            g.chosen = g.chosen.map(|c| heirs.get(&c).copied().unwrap_or(c));
             g.members.retain_mut(|m| {
                 if let Some(&heir) = heirs.get(m) {
                     *m = heir;
@@ -191,6 +195,22 @@ impl ScanReport {
             });
         }
         self.groups.retain(|g| g.members.len() >= 2);
+    }
+
+    /// The copy of `g` that stays: the one the user chose, otherwise the suggested one.
+    /// Every figure, map and plan goes through here, so they always agree.
+    pub fn keeper(&self, g: &DupGroup) -> (FileId, KeepReason) {
+        match g.chosen {
+            Some(c) if g.members.contains(&c) => (c, KeepReason::Chosen),
+            _ => suggest_keeper(&self.files, &g.members),
+        }
+    }
+
+    /// Returns false when `file` is not a copy of that group.
+    pub fn choose_keeper(&mut self, group: usize, file: FileId) -> bool {
+        let found = self.groups.iter_mut().find(|g| g.id == group);
+        let valid = found.filter(|g| g.members.contains(&file));
+        valid.map(|g| g.chosen = Some(file)).is_some()
     }
 
     /// Updates a file that now lives at `to`. Returns false when that is outside every
@@ -228,6 +248,10 @@ fn check(cancel: &AtomicBool) -> Result<(), ScanError> {
 pub enum KeepReason {
     OutsideDownloads,
     Oldest,
+    /// Same date as another copy: the one with the shortest path, then in alphabetical order.
+    ShortestPath,
+    /// The user asked for it.
+    Chosen,
 }
 
 /// Scans the configured roots without writing anything inside them.
@@ -642,6 +666,7 @@ fn find_duplicates(
                 size,
                 hash: blake3::Hash::from_bytes(hash).to_hex().to_string(),
                 members: verified,
+                chosen: None,
             });
         }
     }
@@ -651,7 +676,7 @@ fn find_duplicates(
 
 /// Suggests which copy of a group to keep: outside Downloads first, then oldest,
 /// shortest path and alphabetical order (deterministic).
-pub fn suggest_keeper(files: &[FileEntry], members: &[FileId]) -> (FileId, KeepReason) {
+fn suggest_keeper(files: &[FileEntry], members: &[FileId]) -> (FileId, KeepReason) {
     let live = || members.iter().copied().filter(|&id| !files[id].removed);
     let depth = |id: FileId| files[id].path.components().count();
     let keep = live()
@@ -666,6 +691,8 @@ pub fn suggest_keeper(files: &[FileEntry], members: &[FileId]) -> (FileId, KeepR
     let any_in_downloads = live().any(|id| files[id].in_downloads);
     let reason = if any_in_downloads && !files[keep].in_downloads {
         KeepReason::OutsideDownloads
+    } else if live().any(|id| id != keep && files[id].modified == files[keep].modified) {
+        KeepReason::ShortestPath
     } else {
         KeepReason::Oldest
     };

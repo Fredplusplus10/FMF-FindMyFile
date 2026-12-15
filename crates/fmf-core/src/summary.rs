@@ -3,7 +3,7 @@
 //! Every redundant copy is attributed exactly once (to its own location), so the
 //! folder, type and age maps always add up to the recoverable total.
 
-use crate::scan::{ScanReport, suggest_keeper};
+use crate::scan::ScanReport;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -74,7 +74,7 @@ pub fn summarize(r: &ScanReport, similar_groups: usize, now: i64) -> Summary {
     let (mut folder, mut kind, mut age) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
     let (mut copies, mut recoverable) = (0u64, 0u64);
     for g in &r.groups {
-        let (keep, _) = suggest_keeper(&r.files, &g.members);
+        let (keep, _) = r.keeper(g);
         for &m in g
             .members
             .iter()

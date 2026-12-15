@@ -5,8 +5,12 @@ use fmf_core::cache::DeletionCache;
 use fmf_core::explore::explore;
 use fmf_core::history::{self, Event, Item};
 use fmf_core::organize::{KnownDirs, preview_moves};
-use fmf_core::plan::{Exec, OpResult, Outcome, Plan, apply, cleanup_plan, execute, organize_plan};
-use fmf_core::scan::{Phase, Root, ScanConfig, ScanError, ScanReport, SkipReason, scan};
+use fmf_core::plan::{
+    Action, Exec, OpResult, Outcome, Plan, apply, cleanup_plan, execute, organize_plan,
+};
+use fmf_core::scan::{
+    KeepReason, Phase, Root, ScanConfig, ScanError, ScanReport, SkipReason, scan,
+};
 use fmf_core::similar::find_similar;
 use fmf_core::summary::summarize;
 use std::fs;
@@ -180,6 +184,42 @@ fn f01_every_change_is_refused_on_this_platform() {
     let (mut r, plan) = move_plan(t.path(), &[(&dl, "Descargas")]);
     assert!(is_blocked(&run(plan, &mut r, t.path())));
     assert!(dl.join("factura.pdf").exists());
+}
+
+// --- Keeping another copy moves the figures ----------------------------------
+
+#[test]
+fn choosing_another_copy_moves_its_bytes_to_the_folder_that_loses_them() {
+    let t = tempfile::tempdir().unwrap();
+    let (dl, docs) = (t.path().join("Downloads"), t.path().join("Documents"));
+    write(&dl.join("download.bin"), b"four");
+    write(&docs.join("original.bin"), b"four");
+    let mut r = scan_all(&[(&dl, "Descargas"), (&docs, "Documentos")], &dl);
+    let folder = |r: &ScanReport| summarize(r, 0, NOW).by_folder[0].label.clone();
+    assert_eq!(folder(&r), "Descargas");
+    let download = id(&r, "download.bin");
+    assert!(!r.choose_keeper(r.groups[0].id, 999), "not a member");
+    assert!(r.choose_keeper(r.groups[0].id, download));
+    assert_eq!(folder(&r), "Documentos");
+    assert_eq!(explore(&r, "folder", "0", NOW, 5).tiles, []);
+    assert_eq!(
+        explore(&r, "folder", "1", NOW, 5).tiles[0].name,
+        "original.bin"
+    );
+    assert_eq!(r.keeper(&r.groups[0]), (download, KeepReason::Chosen));
+    let plan = cleanup_plan(&r, &[id(&r, "original.bin")], NOW).unwrap();
+    assert!(matches!(plan.ops[0].action, Action::Cache { keep, .. } if keep == download));
+}
+
+#[test]
+fn the_reason_to_keep_a_copy_does_not_claim_it_is_older_when_dates_match() {
+    let t = tempfile::tempdir().unwrap();
+    let (a, b) = (t.path().join("a.bin"), t.path().join("sub/b.bin"));
+    write(&a, b"same date");
+    write(&b, b"same date");
+    same_date(&a, &b);
+    let r = scan_all(&[(t.path(), "T")], &t.path().join("Downloads"));
+    assert_eq!(r.keeper(&r.groups[0]).1, KeepReason::ShortestPath);
 }
 
 // --- F04: one physical file, and files that could not be compared ------------

@@ -3,7 +3,7 @@
 //! Sizes always add up to the bucket shown on the first level. Only the groups that are
 //! drawn carry names; locations are requested for one group at a time.
 
-use crate::scan::{FileEntry, ScanReport, suggest_keeper};
+use crate::scan::{FileEntry, ScanReport};
 use crate::summary::{age_bucket, type_key};
 use crate::{Category, FileId};
 use serde::Serialize;
@@ -44,7 +44,7 @@ fn in_bucket(f: &FileEntry, dim: &str, key: &str, now: i64) -> bool {
 pub fn explore(r: &ScanReport, dim: &str, key: &str, now: i64, top: usize) -> Exploration {
     let mut found: Vec<(u64, u64, usize, FileId)> = Vec::new();
     for g in &r.groups {
-        let (keep, _) = suggest_keeper(&r.files, &g.members);
+        let (keep, _) = r.keeper(g);
         let mut here = g.members.iter().copied().filter(|&m| {
             let f = &r.files[m];
             m != keep && !f.removed && in_bucket(f, dim, key, now)

@@ -223,7 +223,7 @@ pub fn recommendations(
         .groups
         .iter()
         .flat_map(|g| {
-            let (keep, _) = crate::scan::suggest_keeper(&r.files, &g.members);
+            let (keep, _) = r.keeper(g);
             g.members.iter().filter(move |&&m| m != keep).copied()
         })
         .filter(|&m| r.files[m].in_downloads)
