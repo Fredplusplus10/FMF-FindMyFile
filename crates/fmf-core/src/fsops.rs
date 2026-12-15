@@ -1,0 +1,111 @@
+//! Low-level file primitives: physical identity, hashing, comparison and the
+//! only two writes the engine performs (no-overwrite move, same-volume rename).
+
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::UNIX_EPOCH;
+
+const BLOCK: usize = 256 * 1024;
+
+/// Physical identity of a file: two paths with the same identity are the same data on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Identity {
+    pub volume: u64,
+    pub index: u64,
+    pub links: u64,
+}
+
+#[cfg(windows)]
+pub fn identity_of(file: &File) -> io::Result<Identity> {
+    let info = winapi_util::file::information(file)?;
+    Ok(Identity {
+        volume: info.volume_serial_number(),
+        index: info.file_index(),
+        links: info.number_of_links(),
+    })
+}
+
+#[cfg(unix)]
+pub fn identity_of(file: &File) -> io::Result<Identity> {
+    use std::os::unix::fs::MetadataExt;
+    let md = file.metadata()?;
+    Ok(Identity {
+        volume: md.dev(),
+        index: md.ino(),
+        links: md.nlink(),
+    })
+}
+
+fn cancelled() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "cancelled")
+}
+
+/// Opens `path` read-only, returns its identity and the BLAKE3 hash of the first
+/// `limit` bytes (or the whole file). Checks `cancel` between blocks.
+pub fn hash_file(
+    path: &Path,
+    limit: Option<u64>,
+    cancel: &AtomicBool,
+) -> io::Result<(blake3::Hash, Identity)> {
+    let file = File::open(path)?;
+    let id = identity_of(&file)?;
+    let mut reader = file.take(limit.unwrap_or(u64::MAX));
+    let mut hasher = blake3::Hasher::new();
+    let mut buf = vec![0u8; BLOCK];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            return Ok((hasher.finalize(), id));
+        }
+        hasher.update(&buf[..n]);
+    }
+}
+
+/// Fills `buf` as far as possible; returns the number of bytes read (short only at EOF).
+fn read_full(r: &mut File, buf: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match r.read(&mut buf[filled..])? {
+            0 => break,
+            n => filled += n,
+        }
+    }
+    Ok(filled)
+}
+
+/// Byte-by-byte comparison of two files.
+pub fn same_content(a: &Path, b: &Path, cancel: &AtomicBool) -> io::Result<bool> {
+    let (mut fa, mut fb) = (File::open(a)?, File::open(b)?);
+    let (mut ba, mut bb) = (vec![0u8; BLOCK], vec![0u8; BLOCK]);
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
+        let (na, nb) = (read_full(&mut fa, &mut ba)?, read_full(&mut fb, &mut bb)?);
+        if na != nb || ba[..na] != bb[..nb] {
+            return Ok(false);
+        }
+        if na == 0 {
+            return Ok(true);
+        }
+    }
+}
+
+/// Modification time as Unix seconds (0 when unavailable).
+pub fn mtime(md: &Metadata) -> i64 {
+    md.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// True if `path` is still a regular file (not a link) with the recorded size and mtime.
+pub fn unchanged(path: &Path, size: u64, modified: i64) -> bool {
+    fs::symlink_metadata(path)
+        .is_ok_and(|md| md.is_file() && md.len() == size && mtime(&md) == modified)
+}
