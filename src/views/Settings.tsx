@@ -3,6 +3,7 @@ import { Icon, type IconName } from "../Icon";
 import { api, type Settings as Data } from "../lib/api";
 import { DEFAULT_IDENTITY, findIdentity } from "../lib/identity";
 import { ErrorBox, PageHead, useApp, useLoad } from "../ui";
+import Identities from "./Identities";
 
 function Group({ icon, title, rows, children }: { icon: IconName; title: string; rows: [string, string][]; children?: ReactNode }) {
   return (
@@ -70,6 +71,7 @@ export default function Settings() {
           </div>
         </Group>
       </div>
+      <Identities />
       <p className="note">FindMyFile funciona sin conexión: no envía datos, no usa cuentas ni telemetría.</p>
     </div>
   );
