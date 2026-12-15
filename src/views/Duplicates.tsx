@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, fileIcon } from "../Icon";
 import { api, type BucketRef, type Dim, type GroupRow } from "../lib/api";
-import { bytes, count } from "../lib/format";
+import { bytes, plural } from "../lib/format";
 import { EMPTY, dropGroup, isLast, selectOnly, toggle, type Selection } from "../lib/selection";
 import { ErrorBox, KEEP_REASON, NoResults, PageHead, Pager, place, useApp, useLoad } from "../ui";
 
@@ -44,7 +44,7 @@ export default function Duplicates() {
   return (
     <div className="page fit">
       <PageHead title="Revisa las copias verificadas." sub={overview
-        ? `${count(overview.summary.groups)} grupos · ${count(overview.summary.redundant_copies)} copias redundantes · ${bytes(overview.summary.recoverable_bytes)} de espacio potencial.`
+        ? `${plural(overview.summary.groups, "grupo")} · ${plural(overview.summary.redundant_copies, "copia redundante", "copias redundantes")} · ${bytes(overview.summary.recoverable_bytes)} de espacio potencial.`
         : "Tú eliges qué copias retirar."} />
       {error && <ErrorBox message={error} />}
       <div className="cols cols-sidebar">
@@ -66,7 +66,7 @@ export default function Duplicates() {
                 <Icon name={fileIcon(g.keep)} size={26} />
                 <span className="grow">
                   <span className="option-title trunc" style={{ display: "block" }}>{g.keep.name}</span>
-                  <span className="option-sub">{count(g.files)} archivos · {count(g.files - 1)} {g.files === 2 ? "copia" : "copias"}</span>
+                  <span className="option-sub">{plural(g.files, "archivo")} · {plural(g.files - 1, "copia")}</span>
                 </span>
                 <strong className="num" style={{ fontSize: 16 }}>{bytes(g.wasted)}</strong>
               </button>
@@ -81,7 +81,7 @@ export default function Duplicates() {
       </div>
       <section className="panel actions">
         <strong className="grow" style={{ fontSize: 17 }} aria-live="polite">
-          {count(chosen.size)} {chosen.size === 1 ? "archivo seleccionado" : "archivos seleccionados"} · {bytes(selectedBytes)} potenciales
+          {plural(chosen.size, "archivo seleccionado", "archivos seleccionados")} · {bytes(selectedBytes)} potenciales
         </strong>
         {chosen.size > 0 && <button className="btn" onClick={() => setChosen(EMPTY)}>Quitar selección</button>}
         <button className="btn btn-primary btn-wide" disabled={!chosen.size || busy} onClick={submit}><Icon name="arrow" />Revisar selección</button>

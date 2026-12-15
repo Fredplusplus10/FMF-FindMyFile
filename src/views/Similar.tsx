@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, fileIcon } from "../Icon";
 import { api, type ContextChoice } from "../lib/api";
-import { bytes, count, date } from "../lib/format";
+import { bytes, count, date, plural } from "../lib/format";
 import { Empty, ErrorBox, NoResults, PageHead, place, useApp, useLoad } from "../ui";
 
 const CHOICES: { id: ContextChoice; label: string; saved: string }[] = [
@@ -35,7 +35,7 @@ export default function Similar() {
   return (
     <div className="page">
       <PageHead title="Parecidos no significa idénticos."
-        sub={at.hidden ? `${count(data?.total ?? 0)} grupos descartados por ti.` : `${count(data?.total ?? 0)} grupos necesitan contexto. No se incluyen en el espacio recuperable.`} />
+        sub={at.hidden ? `${plural(data?.total ?? 0, "grupo descartado", "grupos descartados")} por ti.` : `${plural(data?.total ?? 0, "grupo necesita", "grupos necesitan")} contexto. No se incluyen en el espacio recuperable.`} />
       {error && <ErrorBox message={error} />}
       <section className="panel banner">
         <Icon name="warning" size={22} />

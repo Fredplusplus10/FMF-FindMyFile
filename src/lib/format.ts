@@ -17,6 +17,9 @@ export function bytes(n: number): string {
 
 export const count = (n: number): string => int.format(n);
 
+/** A quantity and its noun in agreement. The default plural adds an "s". */
+export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
+
 export function percent(part: number, whole: number): string {
   if (whole <= 0) return "0 %";
   const p = (part / whole) * 100;

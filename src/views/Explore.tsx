@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Icon, fileIcon } from "../Icon";
 import { api, type Bucket, type BucketRef, type GroupTile, type Root } from "../lib/api";
-import { bytes, count } from "../lib/format";
+import { bytes, count, plural } from "../lib/format";
 import { Treemap, TileTable, type Tile } from "../Treemap";
 import { ErrorBox, PageHead, place, rootIcon, useApp, useLoad } from "../ui";
 import { ListToggle } from "./Overview";
@@ -29,7 +29,7 @@ export default function Explore({ bucket, total, roots, asList, onList, onBack }
           <button className="link-btn plain row" autoFocus onClick={onBack}><Icon name="back" />{ALL[bucket.dim]}</button>
           <span aria-current="page">/ {bucket.label}</span>
         </span>
-        <span className="num">{bytes(total.bytes)} · {count(total.copies)} {total.copies === 1 ? "copia redundante" : "copias redundantes"}</span>
+        <span className="num">{bytes(total.bytes)} · {plural(total.copies, "copia redundante", "copias redundantes")}</span>
       </nav>
       {error && <ErrorBox message={error} />}
       <div className="cols cols-inspector" style={{ minHeight: 460 }}>
@@ -46,7 +46,7 @@ export default function Explore({ bucket, total, roots, asList, onList, onBack }
         {data && (picked ? <GroupInspector key={picked.group} tile={picked} bucket={bucket} roots={roots} /> : (
           <aside className="panel" aria-labelledby="grp-title">
             <div className="row" style={{ gap: 12 }}><Icon name="files" size={30} /><h2 className="panel-title-lg" id="grp-title">Otros archivos</h2></div>
-            <p className="note">{count(data.rest_groups)} grupos más pequeños, sumados en un bloque.</p>
+            <p className="note">{plural(data.rest_groups, "grupo más pequeño", "grupos más pequeños")} en un solo bloque.</p>
             <div className="grow"><div className="metric num">{bytes(data.rest_bytes)}</div><div className="caps">Espacio redundante</div></div>
             <button className="btn btn-primary btn-block" onClick={() => go("duplicates", { bucket })}><Icon name="arrow" />Revisar todos los grupos</button>
           </aside>

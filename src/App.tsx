@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Icon, type IconName } from "./Icon";
 import { api, errorText, type Plan, type Progress, type ScanEnd, type Status } from "./lib/api";
 import { logoOf } from "./lib/brandFiles";
-import { count } from "./lib/format";
+import { plural } from "./lib/format";
 import { applyIdentity, findIdentity, type Identity } from "./lib/identity";
 import { Ctx, type AppCtx, type NavOpts, type View } from "./ui";
 import Selection from "./views/Selection";
@@ -176,7 +176,7 @@ function statusLine(s: Status | null) {
   if (s.busy === "change") return "Aplicando los cambios que aprobaste";
   if (!s.has_results) return "Sin análisis todavía";
   const n = s.roots.length;
-  const base = `${count(n)} ${n === 1 ? "carpeta analizada" : "carpetas analizadas"}`;
+  const base = plural(n, "carpeta analizada", "carpetas analizadas");
   if (s.stale) return <><strong>Hay cambios desde el último análisis</strong> · {base}</>;
   return <>{base}{s.watched.length ? " · seguimiento activo" : ""}</>;
 }

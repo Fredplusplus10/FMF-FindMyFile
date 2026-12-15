@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, fileIcon, type IconName } from "../Icon";
 import { api, errorText, type FileRow, type FileStatus, type Page } from "../lib/api";
-import { bytes, count, date, folderOf } from "../lib/format";
+import { bytes, date, folderOf, plural } from "../lib/format";
 import { ErrorBox, NoResults, PageHead, Pager, place, useApp } from "../ui";
 
 const STATUS: Record<FileStatus, { label: string; match: string; icon: IconName }> = {
@@ -65,7 +65,7 @@ export default function Search() {
       <div className="cols cols-detail">
         <section className="panel" aria-labelledby="res-title">
           <div className="spread wrap">
-            <h2 className="panel-title" id="res-title" aria-live="polite">Resultados · {result ? `${count(result.total)} archivos` : "cargando…"}</h2>
+            <h2 className="panel-title" id="res-title" aria-live="polite">Resultados · {result ? plural(result.total, "archivo") : "cargando…"}</h2>
             {result && <Pager page={page} total={result.total} onPage={setPage} />}
           </div>
           <div className="table-wrap">

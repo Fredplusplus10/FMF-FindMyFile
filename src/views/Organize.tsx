@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, fileIcon } from "../Icon";
 import { api } from "../lib/api";
-import { count } from "../lib/format";
+import { count, plural } from "../lib/format";
 import { ErrorBox, NoResults, PageHead, Pager, placePath, useApp, useLoad } from "../ui";
 
 const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -58,7 +58,7 @@ export default function Organize() {
         </section>
         <section className="panel" aria-labelledby="prev-title">
           <div className="spread wrap">
-            <h2 className="panel-title" id="prev-title">Vista previa · {count(total)} movimientos</h2>
+            <h2 className="panel-title" id="prev-title">Vista previa · {plural(total, "movimiento")}</h2>
             {movable.length > 0 && (
               <button className="btn btn-sm" onClick={() => setChosen(all ? new Set() : new Set(movable))}>
                 {all ? "Quitar selección" : `Seleccionar los ${count(movable.length)} preparados`}
@@ -90,7 +90,7 @@ export default function Organize() {
           </div>
           <Pager page={page} total={total} onPage={setPage} />
           <div className="spread wrap">
-            <strong>{count(movable.length)} movimientos preparados · {count(conflicts)} {conflicts === 1 ? "conflicto" : "conflictos"} por resolver</strong>
+            <strong>{plural(movable.length, "movimiento preparado", "movimientos preparados")} · {plural(conflicts, "conflicto")} por resolver</strong>
             <button className="btn btn-primary btn-wide" disabled={!selected.length || busy} onClick={submit}>
               <Icon name="arrow" />Revisar movimientos ({count(selected.length)})
             </button>

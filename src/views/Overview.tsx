@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icon, CATEGORY_ICON, fileIcon, type IconName } from "../Icon";
 import { api, type Bucket, type BucketRef, type Dim, type Overview as Data, type Root } from "../lib/api";
-import { bytes, count, percent } from "../lib/format";
+import { bytes, count, percent, plural } from "../lib/format";
 import { Treemap, TileTable } from "../Treemap";
 import { Empty, ErrorBox, NoResults, PageHead, Pager, rootIcon, useApp, useLoad } from "../ui";
 import Explore from "./Explore";
@@ -121,7 +121,7 @@ function SpaceBar({ analyzed, redundant, skipped, unverifiable }: { analyzed: nu
       {skipped > 0 && (
         <div>
           <button className="link-btn row" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <Icon name="help" size={16} />{count(skipped)} elementos omitidos: {open ? "ocultar" : "ver cuáles y por qué"}
+            <Icon name="help" size={16} />{plural(skipped, "elemento omitido", "elementos omitidos")}: {open ? "ocultar" : "ver cuáles y por qué"}
           </button>
           {open && <SkippedList />}
         </div>

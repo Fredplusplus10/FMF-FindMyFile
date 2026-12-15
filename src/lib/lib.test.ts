@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { squarify } from "./treemap.ts";
-import { bytes, percent, folderOf } from "./format.ts";
+import { bytes, percent, folderOf, plural } from "./format.ts";
 
 const W = 800;
 const H = 500;
@@ -55,4 +55,10 @@ test("percent never shows 0 % for a non-zero part", () => {
 test("folderOf handles both separators", () => {
   assert.equal(folderOf("C:\\Data\\a.zip"), "C:\\Data");
   assert.equal(folderOf("/home/u/a.zip"), "/home/u");
+});
+
+test("quantities agree with their noun", () => {
+  assert.equal(plural(1, "grupo", "grupos"), "1 grupo");
+  assert.equal(plural(0, "grupo", "grupos"), "0 grupos");
+  assert.equal(plural(48079, "archivo"), "48.079 archivos");
 });

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Icon } from "../Icon";
-import { api, errorText, type Execution, type OpResult, type Plan } from "../lib/api";
-import { bytes, clock, count } from "../lib/format";
-import { ErrorBox, PageHead, WriteBlock, useApp } from "../ui";
+import { api, errorText, PAGE_SIZE, type Execution, type OpResult, type Plan } from "../lib/api";
+import { bytes, clock, count, plural } from "../lib/format";
+import { ErrorBox, PageHead, Pager, WriteBlock, useApp } from "../ui";
 
 const OUTCOME: Record<OpResult["outcome"]["status"], string> = {
   cached: "En la caché de borrado", moved: "Movido", blocked: "Bloqueado · sin cambios",
@@ -14,6 +14,8 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [page, setPage] = useState(0);
+  const onPage = <T,>(rows: T[]) => rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const cleanup = plan.ops[0]?.action.kind === "cache";
   const n = plan.ops.length;
 
@@ -22,6 +24,7 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
     setError(null);
     try {
       setDone(await api.execute(plan.id));
+      setPage(0);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -35,19 +38,22 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
   };
 
   if (done) {
-    const ok = done.results.filter((r) => r.outcome.status !== "blocked").length;
+    const blocked = done.results.filter((r) => r.outcome.status === "blocked");
+    const ok = done.results.length - blocked.length;
+    // What did not happen comes first.
+    const results = [...blocked, ...done.results.filter((r) => r.outcome.status !== "blocked")];
     return (
       <div className="page">
         <PageHead key="done" focus title={ok === done.results.length ? "Hecho." : "Terminado con avisos."}
-          sub={`${count(ok)} de ${count(done.results.length)} operaciones aplicadas.${ok < done.results.length ? " Las demás no han cambiado nada." : ""}`} />
+          sub={`${count(ok)} de ${plural(done.results.length, "operación aplicada", "operaciones aplicadas")}.${ok < done.results.length ? " Las demás no han cambiado nada." : ""}`} />
         {done.warning && <ErrorBox message={done.warning} />}
         <section className="panel grow">
-          <h2 className="panel-title">Resultado por archivo</h2>
+          <div className="spread wrap"><h2 className="panel-title">Resultado por archivo</h2><Pager page={page} total={results.length} onPage={setPage} /></div>
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Archivo</th><th>Resultado</th><th>Tamaño</th></tr></thead>
               <tbody>
-                {done.results.map((r) => (
+                {onPage(results).map((r) => (
                   <tr key={r.file}>
                     <td><div className="path name">{r.display}</div>
                       {r.outcome.status !== "cached" && <div className="muted path">{r.outcome.detail}</div>}</td>
@@ -70,6 +76,7 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
 
   const keeps = new Map<number, string>();
   for (const op of plan.ops) if (op.action.kind === "cache") keeps.set(op.action.keep, op.action.keep_display);
+  const rows = [...[...keeps].map(([id, display]) => ({ id, display, op: null })), ...plan.ops.map((op) => ({ id: op.file, display: op.display, op }))];
 
   return (
     <div className="page">
@@ -80,7 +87,7 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
       <section className="panel" style={{ gap: 10 }}>
         <div className="row" style={{ gap: 18 }}>
           <Icon name={cleanup ? "trash" : "move"} size={34} />
-          <h2 className="panel-title-lg">{count(n)} {n === 1 ? "archivo seleccionado" : "archivos seleccionados"}</h2>
+          <h2 className="panel-title-lg">{plural(n, "archivo seleccionado", "archivos seleccionados")}</h2>
         </div>
         {cleanup ? (
           <>
@@ -90,20 +97,19 @@ export default function Confirm({ plan, onBack }: { plan: Plan; onBack: () => vo
         ) : <p className="note">Ningún archivo se sobrescribe: si el destino ya existe al ejecutar, ese movimiento se bloquea.</p>}
       </section>
       <section className="panel grow" aria-labelledby="plan-title">
-        <h2 className="panel-title" id="plan-title">Plan de cambios</h2>
+        <div className="spread wrap"><h2 className="panel-title" id="plan-title">Plan de cambios</h2><Pager page={page} total={rows.length} onPage={setPage} /></div>
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th style={{ width: 200 }}>Acción</th><th>Archivo / ubicación</th><th style={{ width: 120 }}>Tamaño</th></tr></thead>
             <tbody>
-              {[...keeps].map(([id, display]) => (
-                <tr key={`k${id}`}><td className="name"><span className="row"><Icon name="keep" />Conservar</span></td><td><PathLink id={id} display={display} /></td><td /></tr>
-              ))}
-              {plan.ops.map((op) => (
-                <tr key={op.file}>
+              {onPage(rows).map(({ id, display, op }) => op ? (
+                <tr key={id}>
                   <td className="name"><span className="row"><Icon name={cleanup ? "trash" : "move"} />{cleanup ? "Mover a la caché" : "Mover"}</span></td>
-                  <td><PathLink id={op.file} display={op.display} />{op.action.kind === "move" && <div className="muted path">→ {op.action.to_display}</div>}</td>
+                  <td><PathLink id={id} display={display} />{op.action.kind === "move" && <div className="muted path">→ {op.action.to_display}</div>}</td>
                   <td className="num">{bytes(op.size)}</td>
                 </tr>
+              ) : (
+                <tr key={id}><td className="name"><span className="row"><Icon name="keep" />Conservar</span></td><td><PathLink id={id} display={display} /></td><td /></tr>
               ))}
             </tbody>
           </table>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icon, type IconName } from "../Icon";
 import { api, type Phase, type Progress } from "../lib/api";
-import { count } from "../lib/format";
+import { count, plural } from "../lib/format";
 import { PageHead, useApp } from "../ui";
 
 const PHASES: { id: Phase; title: string; tile: string; detail: string; icon: IconName }[] = [
@@ -51,7 +51,7 @@ export default function Scanning({ progress }: { progress: Progress | null }) {
           <strong className="num" style={{ fontSize: 16 }}>
             {progress && pct !== null
               ? `${count(progress.done)} / ${count(progress.total)} archivos en este paso`
-              : `${count(progress?.files ?? 0)} archivos encontrados`}
+              : plural(progress?.files ?? 0, "archivo encontrado", "archivos encontrados")}
           </strong>
         </div>
         <div>

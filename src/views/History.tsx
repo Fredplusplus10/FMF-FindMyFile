@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Icon, type IconName } from "../Icon";
 import { api, type HistoryRecord } from "../lib/api";
-import { bytes, count, dateTime } from "../lib/format";
+import { bytes, count, dateTime, plural } from "../lib/format";
 import { ErrorBox, PageHead, Pager, WriteBlock, useApp, useLoad } from "../ui";
 
 const KIND: Record<string, { label: string; icon: IconName }> = {
@@ -149,7 +149,7 @@ function Cache() {
       <Pager page={page} total={data.entries.total} onPage={setPage} />
       {data.orphans.length > 0 && (
         <p className="note">
-          <strong>{count(data.orphans.length)} {data.orphans.length === 1 ? "archivo de la carpeta no está" : "archivos de la carpeta no están"} en el índice</strong>{" "}
+          <strong>{plural(data.orphans.length, "archivo de la carpeta no está", "archivos de la carpeta no están")} en el índice</strong>{" "}
           ({data.orphans.slice(0, 3).map((o) => o.name).join(", ")}{data.orphans.length > 3 ? "…" : ""}). FindMyFile no los toca: abre la carpeta para decidir qué hacer.
         </p>
       )}
