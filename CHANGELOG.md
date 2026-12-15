@@ -5,7 +5,12 @@ Each version adds a **different kind of test**; the commands and results below a
 
 ## Recommended version
 
-To be stated once the desktop application is built and verified (see the last entry).
+**0.3.0** (Windows). Why this one:
+- It is the first version a person can actually use: 0.1.0 and 0.2.0 are the engine without an interface.
+- It carries every safety layer from 0.2.0 (single-use plans, revalidation by hash, no-overwrite moves, deletion cache) **plus** the fixes from two independent reviews, including the Windows trash guard that prevents a "trash" from silently becoming a permanent delete.
+- Its tests are the broadest so far: 43 Rust tests (3 runs), frontend tests, a smoke test of the built `.exe` through its real IPC, a visual review against the mockups, a measured benchmark, and a clean dependency, licence and secret audit ([docs/AUDIT.md](docs/AUDIT.md)).
+
+Not recommended yet for macOS or Linux: those builds have not been run or tested.
 
 ---
 
@@ -29,6 +34,16 @@ To be stated once the desktop application is built and verified (see the last en
   not contain it (the production bundle hash is identical with and without the demo module).
 - `crates/fmf-core/examples/bench.rs`: reproducible scan benchmark on a synthetic temporary tree.
 
+### Fixed after independent review
+Two reviews (Rust code, then security) found no critical issue. Fixed with a failing test first where possible;
+details and open items in [docs/AUDIT.md](docs/AUDIT.md):
+- Windows: refuse the OS trash where it would delete permanently (no Recycle Bin, "delete immediately", file larger than the bin).
+- Plans from an older scan are blocked instead of indexing out of range.
+- Tampered cache manifest: no paths outside the cache, no restore to another path or name, no arithmetic overflow.
+- No deadlock when the folder watcher is replaced; no stuck "scan in progress" after a panic; settings files are range-checked.
+- Search and duplicate lists clone only the requested page.
+- Dependencies: quick-xml and time updated for RUSTSEC-2026-0194/0195/0009 (minimum Rust 1.88); `deny.toml` licence policy.
+
 ### Why these choices
 - **Tauri instead of Electron**: the installer is 2.28 MiB because it uses the system WebView2 instead of
   shipping Chromium, and the trusted code (file access) stays in Rust behind a narrow command list.
@@ -39,7 +54,7 @@ To be stated once the desktop application is built and verified (see the last en
 
 ### Tests (type: integration and visual, plus benchmark)
 ```text
-cargo test --workspace --locked            -> 37 passed (20 engine + 17 safety), 0 failed
+cargo test --workspace --locked            -> 43 passed (20 engine + 23 safety), 0 failed, 3 runs
 npm test (node --test)                     -> 6 passed (treemap areas proportional, inside bounds,
                                               no overlap, empty input; byte and percent formatting)
 tsc --noEmit                               -> 0 errors

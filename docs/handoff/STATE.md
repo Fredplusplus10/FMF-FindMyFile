@@ -15,3 +15,36 @@ Actualizar al terminar cada fase: fecha, responsable, fase, commit real (o pendi
 La revisión de preparación abarcó la importación de la guía, el material de diseño, las especificaciones y las reglas de exclusión. Git confirmó las exclusiones en una prueba aislada. El manifiesto de diseño coincide con los archivos locales. El registro semántico contiene 50 iconos con pares SVG/PNG. Se verificaron los cuatro pares de marca, las 14 pantallas y su catálogo, las 14 variantes de profundidad, los tokens CSS y los contenedores ICO e ICNS. En ambas versiones del mapa de detalle, las filas de Descargas y Descargas / Archivos usan las geometrías de sus iconos correspondientes.
 
 Se detectaron Node.js, npm, Git, GitHub CLI, MSVC x64, Windows SDK y WebView2. Rust y Cargo quedan pendientes antes de compilar el motor. La compilación nativa y las pruebas de cada sistema corresponden a fases posteriores. El siguiente paso es acordar el entorno de compilación y documentar las decisiones de fase 0. La identidad Git requiere aprobación antes del primer commit, y la licencia del código y los derechos de los assets antes de distribuirlos.
+
+## Fases 1 a 3 (15/12/2026): motor, operaciones seguras y aplicación de escritorio
+
+- **Responsable:** mantenedor del proyecto (alias Git FMFF++10).
+- **Decisiones aprobadas:**
+  - Licencia Apache-2.0 para el código; la marca, los iconos y las maquetas quedan reservados (NOTICE).
+  - Repositorio público `FMF-FindMyFile` con identidad noreply.
+  - Rust y Tauri 2 (ADR 0001).
+  - Prioridad de Descargas en la jerarquía de conservación.
+  - Caché de borrado con máximos.
+  - Organización por contexto con confirmación previa.
+- **Versiones:**
+  - 0.1.0: motor de solo lectura.
+  - 0.2.0: planes de un solo uso, caché de borrado y movimientos sin sobrescritura.
+  - 0.3.0: aplicación Tauri con la interfaz monocromática 2.5D aprobada.
+  - Versión recomendada: 0.3.0 (Windows); el porqué está en CHANGELOG.md.
+- **Commits (rama `feat/v0.1-alpha`):** desde la importación del sistema de diseño hasta las correcciones de las revisiones independientes; el detalle está en `git log`.
+- **Pruebas:**
+  - 43 tests de Rust en 3 ejecuciones y 6 tests de frontend.
+  - clippy sin avisos.
+  - Build NSIS de Windows.
+  - Smoke test del `.exe` por su IPC real.
+  - Revisión visual frente a las maquetas y benchmark medido.
+  - cargo audit, cargo deny, npm audit y gitleaks limpios.
+  - Evidencia en CHANGELOG.md y docs/AUDIT.md.
+- **Decisiones técnicas registradas:** docs/adr/0001 a 0005.
+- **Riesgos abiertos:**
+  - Sin pruebas en macOS ni Linux.
+  - Instaladores sin firmar.
+  - `execute_plan` bloquea el estado mientras se ejecuta.
+  - El historial no se rota.
+  - El detalle está en docs/AUDIT.md.
+- **Siguiente fase:** Chromatic Engine (identidades cromáticas), sobre la base monocromática aprobada. El motor Rust de duplicados y sus mecanismos de seguridad no se modifican.
