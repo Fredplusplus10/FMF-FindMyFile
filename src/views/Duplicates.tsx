@@ -1,155 +1,156 @@
 import { useEffect, useState } from "react";
-import { Icon, CATEGORY_ICON } from "../Icon";
-import { api, errorText, type GroupView, type Page } from "../lib/api";
-import { bytes, count } from "../lib/format";
-import { ErrorBox, KEEP_REASON, NoResults, PageHead, place, useApp } from "../ui";
+import { Icon, fileIcon } from "../Icon";
+import { api, type BucketRef, type Dim, type GroupRow } from "../lib/api";
+import { bytes, plural } from "../lib/format";
+import { EMPTY, dropGroup, isLast, selectOnly, toggle, type Selection } from "../lib/selection";
+import { ErrorBox, KEEP_REASON, NoResults, PageHead, Pager, place, useApp, useLoad } from "../ui";
 
 export default function Duplicates() {
-  const { status, version, nav, review, notify } = useApp();
-  const [root, setRoot] = useState<number | null>(nav.root ?? null);
-  const [page, setPage] = useState(0);
-  const [focus, setFocus] = useState<number | null>(nav.group ?? null);
-  const [data, setData] = useState<Page<GroupView> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { status, version, nav, review, fail } = useApp();
+  const [bucket, setBucket] = useState<BucketRef | null>(nav.bucket ?? null);
+  // `focus` asks for the page that holds a group; paging by hand drops it.
+  const [at, setAt] = useState<{ page: number; focus: number | null }>({ page: 0, focus: nav.group ?? null });
   const [current, setCurrent] = useState<number | null>(nav.group ?? null);
   // Selection is explicit and empty by default: nothing is ever pre-selected for removal.
-  const [chosen, setChosen] = useState<Map<number, number>>(new Map());
+  const [chosen, setChosen] = useState<Selection>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const ready = Boolean(status?.has_results);
+  const overview = useLoad(() => (ready ? api.overview() : Promise.resolve(null)), [version, ready]).data;
+  const { data, error, reload } = useLoad(() => (ready ? api.groups(bucket, at.page, at.focus) : Promise.resolve(null)), [bucket?.dim, bucket?.key, at, version, ready]);
 
-  useEffect(() => {
-    if (!status?.has_results) return;
-    let live = true;
-    api.groups(root, page, focus).then((d) => {
-      if (!live) return;
-      setData(d);
-      setError(null);
-      if (d.page !== page) setPage(d.page);
-      setFocus(null);
-      setCurrent((c) => (c !== null && d.items.some((g) => g.id === c) ? c : d.items[0]?.id ?? null));
-    }, (e: unknown) => live && setError(errorText(e)));
-    return () => { live = false; };
-    // `focus` is consumed once; re-running for it is not needed.
-  }, [root, page, version, status?.has_results]);
-
-  useEffect(() => { setChosen(new Map()); }, [version]);
+  useEffect(() => { setChosen(EMPTY); }, [version]);
 
   if (!status?.has_results) return <div className="page"><NoResults /></div>;
-  const roots = status.roots;
-  const group = data?.items.find((g) => g.id === current) ?? null;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
-  const selectedBytes = [...chosen.values()].reduce((a, b) => a + b, 0);
-
-  const toggle = (id: number, size: number) => setChosen((m) => {
-    const next = new Map(m);
-    if (next.has(id)) next.delete(id); else next.set(id, size);
-    return next;
-  });
-  const selectSuggested = (g: GroupView) => setChosen((m) => {
-    const next = new Map(m);
-    for (const f of g.members) if (f.id !== g.keep && f.links <= 1) next.set(f.id, f.size);
-    return next;
-  });
+  const group = data?.items.find((g) => g.id === current) ?? data?.items[0] ?? null;
+  const selectedBytes = [...chosen.values()].reduce((a, v) => a + v.size, 0);
 
   const submit = async () => {
     setBusy(true);
-    try {
-      review(await api.cleanupPlan([...chosen.keys()]), "duplicates");
-    } catch (e) {
-      notify(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    await api.cleanupPlan([...chosen.keys()]).then((plan) => review(plan, "duplicates"), fail);
+    setBusy(false);
+  };
+
+  const filters: [string, Dim, { key: string; label: string }[]][] = overview
+    ? [["Carpeta", "folder", overview.summary.by_folder], ["Tipo", "type", overview.summary.by_type], ["Antigüedad", "age", overview.summary.by_age]]
+    : [];
+  const filterBy = (value: string) => {
+    const dim = value.slice(0, value.indexOf(":")) as Dim;
+    const key = value.slice(value.indexOf(":") + 1);
+    const label = filters.find(([, d]) => d === dim)?.[2].find((b) => b.key === key)?.label;
+    setBucket(label === undefined ? null : { dim, key, label });
+    setAt({ page: 0, focus: null });
   };
 
   return (
     <div className="page fit">
-      <PageHead title="Revisa las copias verificadas." sub={`${count(data?.total ?? 0)} grupos con contenido idéntico. Tú eliges qué copias retirar.`} />
+      <PageHead title="Revisa las copias verificadas." sub={overview
+        ? `${plural(overview.summary.groups, "grupo")} · ${plural(overview.summary.redundant_copies, "copia redundante", "copias redundantes")} · ${bytes(overview.summary.recoverable_bytes)} de espacio potencial.`
+        : "Tú eliges qué copias retirar."} />
       {error && <ErrorBox message={error} />}
       <div className="cols cols-sidebar">
-        <section className="panel" aria-labelledby="groups-title" style={{ minHeight: 0 }}>
+        <section className="panel" aria-labelledby="groups-title">
           <h2 className="panel-title" id="groups-title">Grupos de duplicados</h2>
-          <label className="sr-only" htmlFor="root-filter">Carpeta</label>
-          <select id="root-filter" className="select" value={root ?? ""} onChange={(e) => { setRoot(e.target.value === "" ? null : Number(e.target.value)); setPage(0); }}>
-            <option value="">Todas las carpetas</option>
-            {roots.map((r, i) => <option key={i} value={i}>{r.label}</option>)}
-          </select>
-          <div className="stack table-wrap grow" style={{ gap: 8, paddingRight: 4 }}>
-            {data?.items.map((g) => {
-              const keep = g.members.find((m) => m.id === g.keep) ?? g.members[0]!;
-              return (
-                <button key={g.id} className="option" aria-current={g.id === current} onClick={() => setCurrent(g.id)}>
-                  <Icon name={CATEGORY_ICON[keep.category] ?? "files"} size={26} />
-                  <span className="grow">
-                    <span className="option-title trunc" style={{ display: "block" }}>{keep.name}</span>
-                    <span className="option-sub">{g.members.length} archivos · {g.members.length - 1} {g.members.length === 2 ? "copia" : "copias"}</span>
-                  </span>
-                  <strong className="num" style={{ fontSize: 16 }}>{bytes(g.wasted)}</strong>
-                </button>
-              );
-            })}
-            {data && !data.items.length && <p className="note">No hay grupos en esta carpeta.</p>}
+          <div className="row">
+            <Icon name="filter" size={20} />
+            <label className="sr-only" htmlFor="filter">Mostrar grupos con copias en</label>
+            <select id="filter" className="select grow" value={bucket ? `${bucket.dim}:${bucket.key}` : ""} onChange={(e) => filterBy(e.target.value)}>
+              <option value="">Todas las carpetas</option>
+              {filters.map(([name, dim, list]) => (
+                <optgroup key={dim} label={name}>{list.map((b) => <option key={b.key} value={`${dim}:${b.key}`}>{b.label}</option>)}</optgroup>
+              ))}
+            </select>
           </div>
-          {pages > 1 && (
-            <div className="spread">
-              <button className="btn btn-sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}><Icon name="back" size={16} />Anterior</button>
-              <span className="muted num">{page + 1} / {pages}</span>
-              <button className="btn btn-sm" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente<Icon name="arrow" size={16} /></button>
-            </div>
-          )}
+          <div className="stack table-wrap grow" style={{ gap: 8, paddingRight: 4 }}>
+            {data?.items.map((g) => (
+              <button key={g.id} className="option" aria-current={g.id === group?.id} onClick={() => setCurrent(g.id)}>
+                <Icon name={fileIcon(g.keep)} size={26} />
+                <span className="grow">
+                  <span className="option-title trunc" style={{ display: "block" }}>{g.keep.name}</span>
+                  <span className="option-sub">{plural(g.files, "archivo")} · {plural(g.files - 1, "copia")}</span>
+                </span>
+                <strong className="num" style={{ fontSize: 16 }}>{bytes(g.wasted)}</strong>
+              </button>
+            ))}
+            {data && !data.items.length && <p className="note">No hay grupos con este filtro.</p>}
+          </div>
+          {data && <Pager page={data.page} total={data.total} onPage={(page) => { setAt({ page, focus: null }); setCurrent(null); }} />}
         </section>
-
         <section className="panel" aria-labelledby="group-title">
-          {!group ? <p className="note">Selecciona un grupo para comparar sus copias.</p> : (
-            <>
-              <div className="spread">
-                <div>
-                  <div className="row" style={{ gap: 12 }}>
-                    <Icon name="duplicates" size={30} />
-                    <h2 className="panel-title-lg path" id="group-title">{group.members.find((m) => m.id === group.keep)?.name}</h2>
-                  </div>
-                  <div className="row" style={{ marginTop: 6 }}><Icon name="check" />Contenido idéntico verificado · {bytes(group.size)} por archivo</div>
-                </div>
-                <button className="btn btn-sm" onClick={() => selectSuggested(group)}>Seleccionar copias sugeridas</button>
-              </div>
-              <div className="stack grow">
-                {group.members.map((f) => {
-                  const isKeep = f.id === group.keep;
-                  const on = chosen.has(f.id);
-                  const othersLeft = group.members.filter((m) => m.id !== f.id && !chosen.has(m.id)).length;
-                  const locked = !on && othersLeft === 0;
-                  const linked = f.links > 1;
-                  return (
-                    <div key={f.id} className={`member${isKeep ? " keep" : ""}`}>
-                      <Icon name={isKeep ? "keep" : CATEGORY_ICON[f.category] ?? "files"} size={24} />
-                      <div className="grow">
-                        <div className="path" style={{ fontWeight: 650 }}>{f.display}</div>
-                        <div className="muted" style={{ fontSize: 13 }}>
-                          {isKeep ? KEEP_REASON[group.reason] : `${place(f, roots)} · copia redundante`}
-                          {linked ? " · enlace físico: retirarlo no libera espacio" : ""}
-                        </div>
-                        <strong className="num">{bytes(f.size)}</strong>
-                      </div>
-                      <button className="btn" aria-pressed={on} disabled={locked || linked} onClick={() => toggle(f.id, f.size)}
-                        title={locked ? "Se conserva al menos una copia de cada grupo" : undefined}>
-                        <Icon name={on ? "select" : isKeep ? "keep" : "minus"} />
-                        {on ? "Seleccionada" : locked ? "Se conserva" : isKeep ? "Conservar" : "Sin seleccionar"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="note">Se conserva al menos una copia independiente de este grupo. La sugerencia prioriza la copia fuera de Descargas y, si no, la más antigua.</p>
-            </>
-          )}
+          {group ? <Members key={group.id} group={group} chosen={chosen} setChosen={setChosen} onKeeper={reload} /> : <p className="note">Selecciona un grupo para comparar sus copias.</p>}
         </section>
       </div>
-      <section className="panel" style={{ flexDirection: "row", alignItems: "center", padding: "10px 12px 10px 20px" }} aria-live="polite">
-        <strong className="grow" style={{ fontSize: 17 }}>
-          {count(chosen.size)} {chosen.size === 1 ? "archivo seleccionado" : "archivos seleccionados"} · {bytes(selectedBytes)} potenciales
+      <section className="panel actions">
+        <strong className="grow" style={{ fontSize: 17 }} aria-live="polite">
+          {plural(chosen.size, "archivo seleccionado", "archivos seleccionados")} · {bytes(selectedBytes)} potenciales
         </strong>
-        {chosen.size > 0 && <button className="btn" onClick={() => setChosen(new Map())}>Quitar selección</button>}
+        {chosen.size > 0 && <button className="btn" onClick={() => setChosen(EMPTY)}>Quitar selección</button>}
         <button className="btn btn-primary btn-wide" disabled={!chosen.size || busy} onClick={submit}><Icon name="arrow" />Revisar selección</button>
       </section>
     </div>
+  );
+}
+
+function Members({ group, chosen, setChosen, onKeeper }: {
+  group: GroupRow; chosen: Selection; setChosen: (next: (s: Selection) => Selection) => void; onKeeper: () => void;
+}) {
+  const { status, version, fail, notify } = useApp();
+  const [page, setPage] = useState(0);
+  const { data, error, reload } = useLoad(() => api.group(group.id, page), [group.id, page, version]);
+  const roots = status?.roots ?? [];
+
+  const suggest = () => api.suggested(group.id).then((ids) => {
+    if (ids.length) setChosen((s) => selectOnly(s, group, ids));
+    else notify("Este grupo no tiene copias que se puedan retirar.");
+  }, fail);
+  const keep = (file: number) => api.chooseKeeper(group.id, file).then(() => {
+    setChosen((s) => dropGroup(s, group.id));
+    setPage(0);
+    reload();
+    onKeeper();
+  }, fail);
+
+  return (
+    <>
+      <div className="spread wrap">
+        <div>
+          <div className="row" style={{ gap: 12 }}>
+            <Icon name="duplicates" size={30} />
+            <h2 className="panel-title-lg path" id="group-title">{group.keep.name}</h2>
+          </div>
+          <div className="row" style={{ marginTop: 6 }}><Icon name="check" />Contenido idéntico verificado · {bytes(group.size)} por archivo</div>
+        </div>
+        <button className="btn btn-sm" onClick={suggest}>Seleccionar copias sugeridas</button>
+      </div>
+      {error && <ErrorBox message={error} />}
+      <div className="stack grow table-wrap" style={{ paddingRight: 4 }}>
+        {data?.members.items.map((f) => {
+          const isKeep = f.id === data.keep.id;
+          const on = chosen.has(f.id);
+          const last = isLast(chosen, group, f.id);
+          const linked = f.links > 1;
+          return (
+            <div key={f.id} className={`member${isKeep ? " keep" : ""}`}>
+              <Icon name={isKeep ? "keep" : fileIcon(f)} size={24} />
+              <div className="grow">
+                <div className="path" style={{ fontWeight: 650 }}>{f.display}</div>
+                <div className="muted" style={{ fontSize: 13 }}>
+                  {isKeep ? KEEP_REASON[data.reason] : `${place(f, roots)} · copia redundante`}
+                  {linked && " · tiene enlaces físicos: retirarlo no libera espacio"}
+                </div>
+                <div className="row"><strong className="num">{bytes(f.size)}</strong>
+                  {!isKeep && <button className="link-btn" aria-label={`Conservar ${f.display} en lugar de la sugerida`} onClick={() => keep(f.id)}>Conservar esta copia</button>}</div>
+              </div>
+              <button className="btn" aria-pressed={on} aria-label={`Retirar ${f.display}`} disabled={last || linked} onClick={() => setChosen((s) => toggle(s, group, f.id))}
+                title={last ? "Se conserva al menos una copia de cada grupo" : undefined}>
+                <Icon name={on ? "select" : isKeep || last ? "keep" : "minus"} />
+                {on ? "Seleccionada" : isKeep || last ? "Conservar" : "Sin seleccionar"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {data && <Pager page={page} total={data.members.total} onPage={setPage} />}
+      <p className="note">Se conserva al menos una copia independiente de este grupo.</p>
+    </>
   );
 }

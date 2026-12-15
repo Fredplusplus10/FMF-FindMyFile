@@ -1,6 +1,8 @@
 # FindMyFile (FMF) — contrato de implementación
 
-Estado: diseño y planificación. Este paquete no incluye binarios, repositorio ni auditoría de código. Este contrato describe la implementación prevista, no evidencia de implementación.
+Este contrato describe la implementación prevista al empezar el proyecto, no evidencia de implementación. El estado real está en `docs/handoff/STATE.md` y al final de `AUDIT.md`.
+
+Decisiones posteriores que prevalecen: diez identidades cromáticas aprobadas (§§1–2 hablaban de paleta pendiente), resultados en memoria en lugar de SQLite (ADR 0005), caché de borrado en lugar de papelera (ADR 0003) y motor en un solo crate.
 
 ## 1. Objetivo y límites
 Construir una aplicación de escritorio gratuita y de código abierto para Windows, macOS y Linux. Detectar duplicados exactos, localizar sus rutas, estimar el espacio redundante y facilitar decisiones de organización. Incluye buscador, similares, organizador, rastreador e historial. El motor de dominio es Rust. La primera distribución es GitHub Releases. No servidor, cuenta, telemetría, IA, MCP dentro de la app, dominio, SEO ni SEM en V1. La paleta definitiva no está elegida.

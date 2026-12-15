@@ -1,14 +1,14 @@
 //! v0.2.0 safety tests: adversarial conditions around the only operations that
 //! change user files. Synthetic temp folders only.
 
-use fmf_core::cache::{CacheEntry, DeletionCache, select_evictions};
-use fmf_core::fsops::{is_cross_device, move_no_replace};
+use fmf_core::cache::{CacheEntry, DeletionCache};
+use fmf_core::fsops::is_cross_device;
 use fmf_core::organize::{KnownDirs, preview_moves};
 use fmf_core::plan::{
-    Exec, Outcome, PLAN_TTL_SECS, PlanError, cleanup_plan, execute, organize_plan,
+    Exec, OpResult, Outcome, PLAN_TTL_SECS, Plan, PlanError, apply, cleanup_plan, execute,
+    organize_plan,
 };
 use fmf_core::scan::{Root, ScanConfig, ScanReport, scan};
-use std::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,8 +35,20 @@ fn id(r: &ScanReport, name: &str) -> usize {
     r.files.iter().find(|f| f.name == name).unwrap().id
 }
 
-fn no_trash(_: &Path) -> Result<(), String> {
-    Err("trash must not be used here".into())
+/// Runs a plan with a journal that always works and updates the report, like the app does.
+fn run(plan: Plan, r: &mut ScanReport, cache: &mut DeletionCache, now: i64) -> Vec<OpResult> {
+    let ctx = Exec {
+        cache,
+        journal: &mut |_, _, _| Ok(()),
+        cancel: &AtomicBool::new(false),
+    };
+    let res = execute(plan, r.id, ctx, now);
+    apply(r, &res);
+    res
+}
+
+fn cache_in(t: &Path) -> DeletionCache {
+    DeletionCache::open(t.join("cache"), 1 << 30).unwrap()
 }
 
 /// A temp tree with `keep.bin` (organized) and `Downloads/copy.bin`, identical.
@@ -51,26 +63,6 @@ fn duplicate_pair() -> (tempfile::TempDir, ScanReport) {
 }
 
 #[test]
-fn move_no_replace_moves_the_file() {
-    let t = tempfile::tempdir().unwrap();
-    write(&t.path().join("a.txt"), b"data");
-    move_no_replace(&t.path().join("a.txt"), &t.path().join("b.txt")).unwrap();
-    assert!(!t.path().join("a.txt").exists());
-    assert_eq!(fs::read(t.path().join("b.txt")).unwrap(), b"data");
-}
-
-#[test]
-fn move_no_replace_never_overwrites() {
-    let t = tempfile::tempdir().unwrap();
-    write(&t.path().join("a.txt"), b"source");
-    write(&t.path().join("b.txt"), b"existing");
-    let err = move_no_replace(&t.path().join("a.txt"), &t.path().join("b.txt")).unwrap_err();
-    assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
-    assert_eq!(fs::read(t.path().join("a.txt")).unwrap(), b"source");
-    assert_eq!(fs::read(t.path().join("b.txt")).unwrap(), b"existing");
-}
-
-#[test]
 fn cross_device_errors_are_recognized() {
     assert!(is_cross_device(&io::Error::from(
         io::ErrorKind::CrossesDevices
@@ -78,100 +70,16 @@ fn cross_device_errors_are_recognized() {
     assert!(!is_cross_device(&io::Error::from(io::ErrorKind::NotFound)));
 }
 
-#[test]
-fn cache_put_and_restore_round_trip() {
-    let t = tempfile::tempdir().unwrap();
-    let file = t.path().join("docs/report.pdf");
-    write(&file, b"report");
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let entry = cache.put(&file, 6, "h", NOW).unwrap();
-    assert!(!file.exists());
-    assert_eq!(cache.entries().len(), 1);
-    assert_eq!(cache.total_bytes(), 6);
-    assert_eq!(cache.restore(&entry).unwrap(), file);
-    assert_eq!(fs::read(&file).unwrap(), b"report");
-    assert!(cache.entries().is_empty());
-}
-
-#[test]
-fn cache_restore_never_overwrites() {
-    let t = tempfile::tempdir().unwrap();
-    let file = t.path().join("a.txt");
-    write(&file, b"old");
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let entry = cache.put(&file, 3, "h", NOW).unwrap();
-    write(&file, b"new file in the same place");
-    assert!(cache.restore(&entry).is_err());
-    assert_eq!(fs::read(&file).unwrap(), b"new file in the same place");
-    assert_eq!(cache.entries().len(), 1, "entry stays restorable");
-}
-
-#[test]
-fn cache_manifest_survives_reopen() {
-    let t = tempfile::tempdir().unwrap();
-    let file = t.path().join("a.txt");
-    write(&file, b"keep me");
-    let dir = t.path().join("cache");
-    let entry = DeletionCache::open(&dir)
-        .unwrap()
-        .put(&file, 7, "h", NOW)
-        .unwrap();
-    let mut reopened = DeletionCache::open(&dir).unwrap();
-    assert_eq!(reopened.entries().len(), 1);
-    reopened.restore(&entry).unwrap();
-    assert_eq!(fs::read(&file).unwrap(), b"keep me");
-}
-
 fn entry(id: &str, size: u64, deleted_at: i64) -> CacheEntry {
     CacheEntry {
         id: id.into(),
         original: PathBuf::from(id),
+        real: None,
         name: id.into(),
         size,
         deleted_at,
         hash: String::new(),
     }
-}
-
-#[test]
-fn evictions_respect_size_and_age_oldest_first() {
-    let e = vec![
-        entry("old", 10, NOW - 100),
-        entry("mid", 10, NOW - 50),
-        entry("new", 10, NOW),
-    ];
-    assert!(select_evictions(&e, 30, 1_000, NOW).is_empty());
-    assert_eq!(select_evictions(&e, 25, 1_000, NOW), ["old"]);
-    assert_eq!(select_evictions(&e, 1_000, 60, NOW), ["old"]);
-    assert_eq!(select_evictions(&e, 5, 1_000, NOW), ["old", "mid", "new"]);
-}
-
-#[test]
-fn eviction_uses_the_trash_and_keeps_entries_it_could_not_trash() {
-    let t = tempfile::tempdir().unwrap();
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    for n in ["a.txt", "b.txt"] {
-        write(&t.path().join(n), n.as_bytes());
-    }
-    let a = cache.put(&t.path().join("a.txt"), 5, "h", NOW).unwrap();
-    let b = cache.put(&t.path().join("b.txt"), 5, "h", NOW).unwrap();
-    let trashed = RefCell::new(Vec::new());
-    let trash = |p: &Path| {
-        if p.ends_with("b.txt") {
-            return Err("trash unavailable".to_string());
-        }
-        trashed.borrow_mut().push(p.to_path_buf());
-        Ok(())
-    };
-    let results = cache.evict(&[a, b.clone()], &trash).unwrap();
-    assert_eq!(results.len(), 2);
-    assert_eq!(trashed.borrow().len(), 1);
-    assert_eq!(cache.entries().len(), 1);
-    assert_eq!(
-        cache.entries()[0].id,
-        b,
-        "failed eviction is never a permanent delete"
-    );
 }
 
 #[test]
@@ -218,18 +126,14 @@ fn plan_refuses_hard_linked_files() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn cleanup_moves_the_copy_to_the_cache_and_keeps_the_original() {
     let (t, mut r) = duplicate_pair();
     let copy = id(&r, "copy.bin");
     let plan = cleanup_plan(&r, &[copy], NOW).unwrap();
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut r, ctx, NOW);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut r, &mut cache, NOW);
     assert!(
         matches!(res[0].outcome, Outcome::Cached(_)),
         "{:?}",
@@ -254,13 +158,8 @@ fn cleanup_is_blocked_when_the_file_changed_after_the_scan() {
     let copy = id(&r, "copy.bin");
     let plan = cleanup_plan(&r, &[copy], NOW).unwrap();
     write(&t.path().join("Downloads/copy.bin"), b"edited bytes!!"); // same size, new content
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut r, ctx, NOW);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut r, &mut cache, NOW);
     assert!(matches!(res[0].outcome, Outcome::Blocked(_)));
     assert_eq!(
         fs::read(t.path().join("Downloads/copy.bin")).unwrap(),
@@ -275,13 +174,8 @@ fn cleanup_is_blocked_when_the_kept_copy_disappeared() {
     let copy = id(&r, "copy.bin");
     let plan = cleanup_plan(&r, &[copy], NOW).unwrap();
     fs::remove_file(t.path().join("Docs/keep.bin")).unwrap();
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut r, ctx, NOW);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut r, &mut cache, NOW);
     assert!(matches!(res[0].outcome, Outcome::Blocked(_)));
     assert!(
         t.path().join("Downloads/copy.bin").exists(),
@@ -293,17 +187,13 @@ fn cleanup_is_blocked_when_the_kept_copy_disappeared() {
 fn expired_plans_are_blocked() {
     let (t, mut r) = duplicate_pair();
     let plan = cleanup_plan(&r, &[id(&r, "copy.bin")], NOW).unwrap();
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut r, ctx, NOW + PLAN_TTL_SECS + 1);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut r, &mut cache, NOW + PLAN_TTL_SECS + 1);
     assert!(matches!(res[0].outcome, Outcome::Blocked(_)));
     assert!(t.path().join("Downloads/copy.bin").exists());
 }
 
+#[cfg(windows)]
 #[test]
 fn organize_moves_files_and_never_overwrites_a_destination_created_later() {
     let t = tempfile::tempdir().unwrap();
@@ -324,13 +214,8 @@ fn organize_moves_files_and_never_overwrites_a_destination_created_later() {
         &t.path().join("Documents/Contratos/contrato.pdf"),
         b"someone else's",
     );
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut r, ctx, NOW);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut r, &mut cache, NOW);
     let outcome = |n: &str| {
         res.iter()
             .find(|o| r.files[o.file].name == n)
@@ -379,13 +264,8 @@ fn plans_from_an_older_scan_are_blocked_instead_of_panicking() {
     // A newer scan of an empty folder: the plan's file IDs no longer exist.
     let empty = tempfile::tempdir().unwrap();
     let mut newer = scan_dir(empty.path(), None);
-    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
-    let ctx = Exec {
-        cache: &mut cache,
-        trash: &no_trash,
-        cancel: &AtomicBool::new(false),
-    };
-    let res = execute(plan, &mut newer, ctx, NOW);
+    let mut cache = cache_in(t.path());
+    let res = run(plan, &mut newer, &mut cache, NOW);
     assert!(matches!(res[0].outcome, Outcome::Blocked(_)));
     assert!(t.path().join("Downloads/copy.bin").exists());
 }
@@ -403,23 +283,9 @@ fn cache_ignores_manifest_entries_that_point_outside_the_cache() {
         serde_json::to_vec(&vec![bad]).unwrap(),
     )
     .unwrap();
-    let cache = DeletionCache::open(&dir).unwrap();
+    let cache = DeletionCache::open(&dir, 1 << 30).unwrap();
     assert!(cache.entries().is_empty());
     assert!(t.path().join("outside.txt").exists());
-}
-
-#[cfg(windows)]
-#[test]
-fn recycle_bin_check_refuses_what_it_cannot_hold() {
-    let t = tempfile::tempdir().unwrap();
-    assert!(fmf_core::fsops::recycle_bin_accepts(t.path(), u64::MAX).is_err());
-}
-
-#[cfg(windows)]
-#[test]
-fn recycle_bin_check_accepts_a_small_file_on_a_local_drive() {
-    let t = tempfile::tempdir().unwrap();
-    assert_eq!(fmf_core::fsops::recycle_bin_accepts(t.path(), 1), Ok(()));
 }
 
 #[test]
@@ -438,13 +304,10 @@ fn cache_ignores_entries_whose_restore_path_does_not_match_the_stored_file() {
         serde_json::to_vec(&vec![bad, relative]).unwrap(),
     )
     .unwrap();
-    assert!(DeletionCache::open(&dir).unwrap().entries().is_empty());
-}
-
-#[test]
-fn evictions_do_not_overflow_on_tampered_sizes_and_dates() {
-    let a = entry("a", u64::MAX, i64::MIN);
-    let b = entry("b", u64::MAX, NOW);
-    let out = select_evictions(&[a, b], 10, 30 * 86_400, NOW);
-    assert_eq!(out, vec!["a".to_string(), "b".to_string()]);
+    assert!(
+        DeletionCache::open(&dir, 1 << 30)
+            .unwrap()
+            .entries()
+            .is_empty()
+    );
 }

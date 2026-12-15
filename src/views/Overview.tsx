@@ -1,24 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, CATEGORY_ICON, type IconName } from "../Icon";
-import { api, type Bucket, type Overview as Data, type Root } from "../lib/api";
-import { bytes, count, percent } from "../lib/format";
-import { squarify } from "../lib/treemap";
-import { Empty, ErrorBox, NoResults, PageHead, useApp, useLoad } from "../ui";
+import { useState } from "react";
+import { Icon, CATEGORY_ICON, fileIcon, type IconName } from "../Icon";
+import { api, type Bucket, type BucketRef, type Dim, type Overview as Data, type Root } from "../lib/api";
+import { bytes, count, percent, plural } from "../lib/format";
+import { Treemap, TileTable } from "../Treemap";
+import { Empty, ErrorBox, NoResults, PageHead, Pager, rootIcon, useApp, useLoad } from "../ui";
+import Explore from "./Explore";
 
-type Dim = "folder" | "type" | "age";
 const DIMS: { id: Dim; label: string; icon: IconName }[] = [
   { id: "folder", label: "Carpeta", icon: "folder" },
   { id: "type", label: "Tipo", icon: "file-type" },
   { id: "age", label: "Antigüedad", icon: "age" },
 ];
-const ROOT_ICON: Record<string, IconName> = {
-  Descargas: "downloads", "Vídeos": "videos", "Imágenes": "images", Documentos: "documents", Escritorio: "desktop", "Música": "audio",
-};
 
-function bucketIcon(dim: Dim, b: Bucket, roots: Root[]): IconName {
-  if (dim === "type") return CATEGORY_ICON[b.key] ?? "files";
-  if (dim === "age") return "age";
-  return ROOT_ICON[roots[Number(b.key)]?.label ?? ""] ?? "folder";
+function bucketIcon(dim: Dim, key: string, roots: Root[]): IconName {
+  if (dim === "type") return CATEGORY_ICON[key] ?? "files";
+  return dim === "age" ? "age" : rootIcon(roots[Number(key)]?.label);
 }
 
 export default function Overview() {
@@ -31,20 +27,28 @@ export default function Overview() {
 }
 
 function Loaded({ data }: { data: Data }) {
-  const { go } = useApp();
   const s = data.summary;
   const [dim, setDim] = useState<Dim>("folder");
   const [asList, setAsList] = useState(false);
-  const buckets = dim === "folder" ? s.by_folder : dim === "type" ? s.by_type : s.by_age;
   const [key, setKey] = useState<string | null>(null);
+  const [inside, setInside] = useState(false);
+  const buckets: Bucket[] = dim === "folder" ? s.by_folder : dim === "type" ? s.by_type : s.by_age;
   const selected = buckets.find((b) => b.key === key) ?? buckets[0] ?? null;
-  const keep = Math.max(0, s.analyzed_bytes - s.recoverable_bytes);
+
+  if (inside && selected) {
+    return (
+      <Explore bucket={{ dim, key: selected.key, label: selected.label }} total={selected} roots={data.roots}
+        asList={asList} onList={setAsList} onBack={() => { setKey(selected.key); setInside(false); }} />
+    );
+  }
+  const tiles = buckets.map((b) => ({ ...b, icon: bucketIcon(dim, b.key, data.roots) }));
+  const map = { tiles, total: s.recoverable_bytes, selected: selected?.key ?? null, onSelect: setKey, label: "Espacio redundante" };
 
   return (
     <div className="page">
       <PageHead title="Tu almacenamiento, en cifras." sub="Identifica las copias que ocupan espacio y revisa sus ubicaciones." />
-      <section className="panel" aria-label="Cifras del análisis" style={{ display: "grid", gridTemplateColumns: "1.35fr repeat(4, 1fr)", gap: 0, padding: "16px 0" }}>
-        <div style={{ padding: "0 20px" }}>
+      <section className="panel stats" aria-label="Cifras del análisis">
+        <div>
           <div className="caps">Potencialmente recuperable</div>
           <div className="big num" style={{ marginTop: 8 }}>{bytes(s.recoverable_bytes)}</div>
           <div className="muted" style={{ marginTop: 6 }}>{percent(s.recoverable_bytes, s.analyzed_bytes)} de {bytes(s.analyzed_bytes)} analizados</div>
@@ -54,30 +58,12 @@ function Loaded({ data }: { data: Data }) {
         <Stat icon="groups" value={count(s.groups)} label="Grupos verificados" />
         <Stat icon="similar-groups" value={count(s.similar_groups)} label="Grupos similares" />
       </section>
-
-      <section aria-label="Espacio analizado" className="stack" style={{ gap: 8 }}>
-        <div className="spread">
-          <span className="caps">
-            Espacio analizado · {bytes(s.analyzed_bytes)}
-            {s.skipped > 0 && <span title="Enlaces, archivos del sistema, solo en la nube o sin permiso"> · {count(s.skipped)} omitidos</span>}
-            {s.unverifiable > 0 && <span title="Cambiaron durante el análisis y no se cuentan"> · {count(s.unverifiable)} sin verificar</span>}
-          </span>
-          <strong>{bytes(s.recoverable_bytes)} potencialmente recuperables</strong>
-        </div>
-        <div className="bar" role="img" aria-label={`${bytes(keep)} a conservar y ${bytes(s.recoverable_bytes)} recuperables`}>
-          <div className="bar-rest">{bytes(keep)} · Espacio a conservar</div>
-          {s.recoverable_bytes > 0 && (
-            <div className="bar-part" style={{ width: `${(s.recoverable_bytes / Math.max(1, s.analyzed_bytes)) * 100}%` }}>
-              {percent(s.recoverable_bytes, s.analyzed_bytes)}
-            </div>
-          )}
-        </div>
-      </section>
+      <SpaceBar analyzed={s.analyzed_bytes} redundant={s.recoverable_bytes} unverifiable={s.unverifiable} skipped={s.skipped} />
 
       <div className="cols cols-inspector" style={{ minHeight: 400 }}>
         <section className="panel" aria-labelledby="explore-title">
           <h2 className="panel-title" id="explore-title">Explorar espacio redundante</h2>
-          <div className="spread">
+          <div className="spread wrap">
             <div className="segmented" role="group" aria-label="Agrupar por">
               {DIMS.map((d) => (
                 <button key={d.id} className="btn" aria-pressed={dim === d.id} onClick={() => { setDim(d.id); setKey(null); }}>
@@ -85,19 +71,16 @@ function Loaded({ data }: { data: Data }) {
                 </button>
               ))}
             </div>
-            <button className="btn" aria-pressed={asList} onClick={() => setAsList((v) => !v)}><Icon name="list" />Lista</button>
+            <ListToggle asList={asList} onList={setAsList} />
           </div>
           {!buckets.length ? (
             <Empty icon="check" title="No hay copias exactas" text="No se encontraron archivos con contenido idéntico en las carpetas analizadas." />
-          ) : asList ? (
-            <BucketTable buckets={buckets} total={s.recoverable_bytes} selected={selected?.key ?? null} onSelect={setKey} />
-          ) : (
-            <Treemap buckets={buckets} total={s.recoverable_bytes} selected={selected?.key ?? null} onSelect={setKey} iconOf={(b) => bucketIcon(dim, b, data.roots)} />
-          )}
+          ) : asList ? <TileTable {...map} /> : <Treemap {...map} />}
         </section>
         {selected ? (
-          <Inspector dim={dim} bucket={selected} total={s.recoverable_bytes} roots={data.roots} icon={bucketIcon(dim, selected, data.roots)}
-            onReview={() => go("duplicates", dim === "folder" ? { root: Number(selected.key) } : {})} />
+          <Inspector bucket={{ dim, key: selected.key, label: selected.label }} total={selected} of={s.recoverable_bytes}
+            where={dim === "folder" ? data.roots[Number(selected.key)]?.display ?? "" : dim === "type" ? "Agrupado por tipo de archivo" : "Agrupado por fecha de modificación"}
+            icon={bucketIcon(dim, selected.key, data.roots)} onExplore={() => setInside(true)} />
         ) : (
           <Recommendations items={data.recommendations} />
         )}
@@ -107,116 +90,107 @@ function Loaded({ data }: { data: Data }) {
   );
 }
 
+export function ListToggle({ asList, onList }: { asList: boolean; onList: (v: boolean) => void }) {
+  return <button className="btn" onClick={() => onList(!asList)}><Icon name={asList ? "grid" : "list"} />{asList ? "Mapa" : "Lista"}</button>;
+}
+
 function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
   return (
-    <div style={{ borderLeft: "1px solid var(--rule)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+    <div className="stat">
       <div className="row" style={{ gap: 14 }}><Icon name={icon} size={30} /><span className="metric num">{value}</span></div>
       <span className="muted">{label}</span>
     </div>
   );
 }
 
-function Treemap({ buckets, total, selected, onSelect, iconOf }: {
-  buckets: Bucket[]; total: number; selected: string | null; onSelect: (k: string) => void; iconOf: (b: Bucket) => IconName;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => e && setSize({ w: e.contentRect.width, h: e.contentRect.height }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const cells = squarify(buckets, (b) => b.bytes, size.w, size.h);
-  let tone = 0;
+function SpaceBar({ analyzed, redundant, skipped, unverifiable }: { analyzed: number; redundant: number; skipped: number; unverifiable: number }) {
+  const [open, setOpen] = useState(false);
+  const keep = Math.max(0, analyzed - redundant);
+  const share = (redundant / Math.max(1, analyzed)) * 100;
   return (
-    <div ref={box} className="treemap" role="group" aria-label="Mapa proporcional al espacio redundante">
-      {cells.map(({ item: b, x, y, w, h }) => {
-        const on = b.key === selected;
-        const t = on ? 0 : Math.min(4, ++tone);
-        const tiny = w < 46 || h < 30;
-        return (
-          <button key={b.key} className={`cell${w < 130 || h < 80 ? " small" : ""}`} data-tone={t} aria-pressed={on}
-            aria-label={`${b.label}: ${bytes(b.bytes)}, ${percent(b.bytes, total)}`} title={`${b.label} · ${bytes(b.bytes)}`}
-            onClick={() => onSelect(b.key)}
-            style={{ left: x + 2, top: y + 2, width: Math.max(0, w - 4), height: Math.max(0, h - 4) }}>
-            {!tiny && <span className="cell-name"><Icon name={iconOf(b)} size={20} /><span className="trunc">{b.label}</span></span>}
-            {!tiny && <span className="cell-size num">{bytes(b.bytes)}</span>}
-            {!tiny && <span className="cell-pct num">{percent(b.bytes, total)}</span>}
+    <section aria-label="Espacio analizado" className="stack" style={{ gap: 8 }}>
+      <div className="spread wrap">
+        <span className="caps">Espacio analizado · {bytes(analyzed)}{unverifiable > 0 && ` · ${count(unverifiable)} sin verificar`}</span>
+        <strong>{bytes(redundant)} potencialmente recuperables</strong>
+      </div>
+      <div className="bar" role="img" aria-label={`${bytes(keep)} a conservar y ${bytes(redundant)} recuperables`}>
+        <div className="bar-rest"><span>{bytes(keep)} · Espacio a conservar</span></div>
+        {/* Width is the exact share; the figure only goes inside when it fits. */}
+        {redundant > 0 && <div className="bar-part" style={{ width: `${share}%` }}>{share >= 8 && <span>{percent(redundant, analyzed)}</span>}</div>}
+      </div>
+      {skipped > 0 && (
+        <div>
+          <button className="link-btn row" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Icon name="help" size={16} />{plural(skipped, "elemento omitido", "elementos omitidos")}: {open ? "ocultar" : "ver cuáles y por qué"}
           </button>
-        );
-      })}
-    </div>
+          {open && <SkippedList />}
+        </div>
+      )}
+    </section>
   );
 }
 
-function BucketTable({ buckets, total, selected, onSelect }: { buckets: Bucket[]; total: number; selected: string | null; onSelect: (k: string) => void }) {
+const SKIPPED: Record<string, string> = {
+  link: "Enlace o punto de unión: no se sigue", special: "No es un archivo normal", cloud_placeholder: "Solo está en la nube",
+  system: "Carpeta o archivo del sistema", managed: "Lo gestiona otra herramienta", other_volume: "Está en otra unidad",
+  unreadable: "No se pudo leer",
+};
+
+function SkippedList() {
+  const [page, setPage] = useState(0);
+  const { data, error } = useLoad(() => api.skipped(page), [page]);
+  if (error) return <ErrorBox message={error} />;
+  if (!data) return null;
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead><tr><th>Grupo</th><th>Redundante</th><th>Copias</th><th>Del total</th></tr></thead>
-        <tbody>
-          {buckets.map((b) => (
-            <tr key={b.key} className="clickable" aria-selected={b.key === selected} onClick={() => onSelect(b.key)}>
-              <td className="name"><button className="link-btn" style={{ textDecoration: "none" }} onClick={() => onSelect(b.key)}>{b.label}</button></td>
-              <td className="num">{bytes(b.bytes)}</td>
-              <td className="num">{count(b.copies)}</td>
-              <td className="num">{percent(b.bytes, total)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel" aria-label="Elementos omitidos" style={{ marginTop: 10 }}>
+      <div className="table-wrap" style={{ maxHeight: 320 }} tabIndex={0}>
+        <table className="table">
+          <thead><tr><th>Elemento</th><th>Motivo</th></tr></thead>
+          <tbody>
+            {data.items.map((s, i) => (
+              <tr key={i}><td className="path">{s.display}</td><td>{SKIPPED[s.reason.kind] ?? s.reason.kind}{s.reason.detail && <div className="muted">{s.reason.detail}</div>}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {!data.items.length && <p className="note">Solo se guarda el detalle de los primeros 2000.</p>}
+      </div>
+      <Pager page={page} total={data.total} onPage={setPage} />
+    </section>
   );
 }
 
-function Inspector({ dim, bucket, total, roots, icon, onReview }: {
-  dim: Dim; bucket: Bucket; total: number; roots: Root[]; icon: IconName; onReview: () => void;
+function Inspector({ bucket, total, of, where, icon, onExplore }: {
+  bucket: BucketRef; total: Bucket; of: number; where: string; icon: IconName; onExplore: () => void;
 }) {
-  const [top, setTop] = useState<{ name: string; size: number; category: string }[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    setTop(null);
-    api.redundant(dim, bucket.key).then((list) => { if (live) setTop(list.map((r) => ({ name: r.file.name, size: r.file.size, category: r.file.category }))); }, () => live && setTop([]));
-    return () => { live = false; };
-  }, [dim, bucket.key]);
-  const shown = top?.slice(0, 5) ?? [];
-  const rest = bucket.bytes - shown.reduce((a, f) => a + f.size, 0);
-  const where = dim === "folder" ? roots[Number(bucket.key)]?.display : dim === "type" ? "Agrupado por tipo de archivo" : "Agrupado por fecha de modificación";
-
+  const { go, version } = useApp();
+  const { data } = useLoad(() => api.explore(bucket.dim, bucket.key), [bucket.dim, bucket.key, version]);
+  const top = data?.tiles.slice(0, 5) ?? [];
+  const rest = total.bytes - top.reduce((a, t) => a + t.bytes, 0);
   return (
     <aside className="panel" aria-labelledby="insp-title">
       <div>
         <div className="row" style={{ gap: 12 }}><Icon name={icon} size={30} /><h2 className="panel-title-lg" id="insp-title">{bucket.label}</h2></div>
-        <p className="note path" style={{ marginTop: 4, paddingBottom: 10, borderBottom: "1px solid var(--rule)" }}>{where}</p>
+        <p className="note path" style={{ marginTop: 4, paddingBottom: 10, borderBottom: "1px solid var(--divider)" }}>{where}</p>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-        <div><div className="metric num">{bytes(bucket.bytes)}</div><div className="caps" style={{ textTransform: "none" }}>Redundantes</div></div>
-        <div><div className="metric num">{count(bucket.copies)}</div><div className="caps" style={{ textTransform: "none" }}>Copias</div></div>
-        <div><div className="metric num">{percent(bucket.bytes, total)}</div><div className="caps" style={{ textTransform: "none" }}>Del total</div></div>
+      <div className="thirds">
+        <div><div className="metric num">{bytes(total.bytes)}</div><div className="muted">Redundantes</div></div>
+        <div><div className="metric num">{count(total.copies)}</div><div className="muted">Copias</div></div>
+        <div><div className="metric num">{percent(total.bytes, of)}</div><div className="muted">Del total</div></div>
       </div>
       <div className="grow">
         <div className="spread"><strong style={{ fontSize: 16 }}>Principales archivos</strong><span className="caps">Redundante</span></div>
         <div className="list-rows">
-          {top === null && <p className="note">Cargando…</p>}
-          {shown.map((f, i) => (
-            <div key={i} className="list-row" style={{ padding: "6px 0" }}>
-              <Icon name={CATEGORY_ICON[f.category] ?? "files"} size={18} />
-              <span className="grow trunc">{f.name}</span>
-              <strong className="num">{bytes(f.size)}</strong>
-            </div>
+          {!data && <p className="note">Cargando…</p>}
+          {top.map((t) => (
+            <button key={t.group} className="list-row tight as-row" title={`Ver el grupo de ${t.name}`} onClick={() => go("duplicates", { bucket, group: t.group })}>
+              <Icon name={fileIcon(t)} /><span className="grow trunc">{t.name}</span><strong className="num">{bytes(t.bytes)}</strong>
+            </button>
           ))}
-          {top !== null && rest > 0 && top.length > 5 && (
-            <div className="list-row" style={{ padding: "6px 0" }}>
-              <Icon name="files" size={18} /><span className="grow">Otros archivos</span><strong className="num">{bytes(rest)}</strong>
-            </div>
-          )}
+          {data && rest > 0 && <div className="list-row tight"><Icon name="files" /><span className="grow">Otros archivos</span><strong className="num">{bytes(rest)}</strong></div>}
         </div>
       </div>
-      <button className="btn btn-primary btn-block" onClick={onReview}>
-        <Icon name="arrow" />{dim === "folder" ? `Revisar duplicados en ${bucket.label}` : "Revisar duplicados"}
-      </button>
+      <button className="btn btn-block" onClick={onExplore}><Icon name="grid" />Ver mapa por grupos</button>
+      <button className="btn btn-primary btn-block" onClick={() => go("duplicates", { bucket })}><Icon name="arrow" />Revisar duplicados: {bucket.label}</button>
     </aside>
   );
 }

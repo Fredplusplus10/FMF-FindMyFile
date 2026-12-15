@@ -1,0 +1,59 @@
+{
+  "id": "command",
+  "name": "Command",
+  "description": "Utilidad de sistema: pizarra para la estructura, ámbar para las órdenes y lima pálida para lo seleccionado.",
+  "scheme": "light",
+  "swatches": {
+    "primary": "#3E3D46",
+    "secondary": "#FFB744",
+    "complementary": "#E8F28A",
+    "origin": [
+      "#1D2028"
+    ]
+  },
+  "tokens": {
+    "background": "#fdf6eb",
+    "surface": "#fffdfb",
+    "surface-raised": "#ffffff",
+    "surface-alt": "#fef9f3",
+    "surface-muted": "#f2e8da",
+    "surface-selected": "#eff6bc",
+    "surface-hover": "#fcf2e5",
+    "text-primary": "#1d2028",
+    "text-secondary": "#5d5c66",
+    "text-on-primary": "#1d2028",
+    "text-on-selection": "#e8f28a",
+    "border": "#3e3d46",
+    "divider": "#d1d0d6",
+    "outline": "#b7b6bf",
+    "outline-hover": "#9e9da7",
+    "shadow": "#86858f",
+    "shadow-strong": "#1d2028",
+    "shadow-overlay": "#63626c",
+    "primary": "#ffb744",
+    "primary-hover": "#f1aa33",
+    "primary-pressed": "#e49d1f",
+    "secondary": "#fffdfb",
+    "accent": "#3e3d46",
+    "focus": "#3e3d46",
+    "selection": "#3e3d46",
+    "chart-series-1": "#fbc77c",
+    "chart-series-2": "#fddbad",
+    "chart-series-3": "#ffedd7",
+    "chart-series-4": "#fffdfb",
+    "chart-background": "#f2e8da",
+    "chart-hover": "#e8f28a"
+  },
+  "brand": {
+    "shadow": "#1D2028",
+    "stroke": "#1D2028",
+    "rear": "#FFB744",
+    "front": "#3E3D46",
+    "fold": "#E8F28A",
+    "letter": "#FFFFFF",
+    "word": "#1D2028",
+    "accent": "#3E3D46",
+    "tile": "#FFF9EE",
+    "tileInk": "#1D2028"
+  }
+}

@@ -2,7 +2,7 @@
 //! similar names, metrics and organization suggestions. Synthetic temp folders only.
 
 use fmf_core::organize::{KnownDirs, preview_moves, suggest, year_of};
-use fmf_core::scan::{KeepReason, Root, ScanConfig, ScanReport, scan, suggest_keeper};
+use fmf_core::scan::{KeepReason, Root, ScanConfig, ScanReport, scan};
 use fmf_core::similar::{find_similar, normalize};
 use fmf_core::summary::summarize;
 use fmf_core::{Category, is_within};
@@ -140,7 +140,6 @@ fn hard_links_are_one_physical_copy() {
         r.groups.is_empty(),
         "two links to one file are not two copies"
     );
-    assert_eq!(r.linked_bytes, 20);
     assert_eq!(summarize(&r, 0, 0).analyzed_bytes, 20);
 }
 
@@ -222,7 +221,7 @@ fn keeper_prefers_the_copy_outside_downloads() {
         ],
         Some(&dl),
     ));
-    let (keep, why) = suggest_keeper(&r.files, &r.groups[0].members);
+    let (keep, why) = r.keeper(&r.groups[0]);
     assert!(!r.files[keep].in_downloads);
     assert_eq!(why, KeepReason::OutsideDownloads);
 }
@@ -235,7 +234,7 @@ fn keeper_generic_rule_keeps_the_oldest() {
     set_mtime(&t.path().join("b/old.txt"), 1_000);
     set_mtime(&t.path().join("a/new.txt"), 2_000);
     let r = run(&config(&[(t.path(), "T")], None));
-    let (keep, why) = suggest_keeper(&r.files, &r.groups[0].members);
+    let (keep, why) = r.keeper(&r.groups[0]);
     assert_eq!(r.files[keep].name, "old.txt");
     assert_eq!(why, KeepReason::Oldest);
 }

@@ -5,7 +5,7 @@
 
 use crate::scan::{FileEntry, ScanReport};
 use crate::summary::Summary;
-use crate::{Category, FileId, is_within};
+use crate::{Category, FileId, fsops, is_within};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,7 @@ impl KnownDirs {
 #[derive(Debug, Clone, Serialize)]
 pub struct MovePreview {
     pub file: FileId,
+    pub category: Category,
     pub from: String,
     #[serde(skip)]
     pub to: PathBuf,
@@ -152,6 +153,12 @@ pub fn suggest(f: &FileEntry, dirs: &KnownDirs) -> Option<(PathBuf, &'static str
 /// Targets are compared case-insensitively: safe on every filesystem.
 pub fn preview_moves(files: &[FileEntry], dirs: &KnownDirs) -> Vec<MovePreview> {
     let mut targets: HashMap<String, FileId> = HashMap::new();
+    let mut volumes: HashMap<PathBuf, Option<u64>> = HashMap::new();
+    let mut volume = |dir: &Path| -> Option<u64> {
+        *volumes
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| fsops::real_dir(dir).ok().map(|(_, v)| v))
+    };
     let mut out = Vec::new();
     for f in files {
         let Some((dir, reason)) = suggest(f, dirs) else {
@@ -166,11 +173,14 @@ pub fn preview_moves(files: &[FileEntry], dirs: &KnownDirs) -> Vec<MovePreview> 
             Some("Ya existe un archivo con ese nombre en el destino".to_string())
         } else if targets.insert(key, f.id).is_some() {
             Some("Otro archivo del plan tiene el mismo destino".to_string())
+        } else if f.path.parent().and_then(&mut volume) != volume(&dir) {
+            Some("El destino está en otra unidad".to_string())
         } else {
             None
         };
         out.push(MovePreview {
             file: f.id,
+            category: f.category,
             from: f.display.clone(),
             to_display: to.display().to_string(),
             to,
@@ -215,7 +225,7 @@ pub fn recommendations(
         .groups
         .iter()
         .flat_map(|g| {
-            let (keep, _) = crate::scan::suggest_keeper(&r.files, &g.members);
+            let (keep, _) = r.keeper(g);
             g.members.iter().filter(move |&&m| m != keep).copied()
         })
         .filter(|&m| r.files[m].in_downloads)
@@ -278,7 +288,7 @@ pub fn recommendations(
     if s.skipped > 0 {
         push(
             format!("{} elementos omitidos", s.skipped),
-            "Enlaces, archivos solo en la nube, del sistema o sin permiso de lectura: no se analizan por seguridad.",
+            "Enlaces, archivos solo en la nube, del sistema, de herramientas, de otra unidad o sin permiso de lectura: no se analizan por seguridad.",
         );
     }
     out

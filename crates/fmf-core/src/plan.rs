@@ -1,20 +1,23 @@
 //! Immutable plans: the only way the engine changes user files.
 //!
-//! A plan lists exact operations, is created from backend data (never from paths
-//! sent by the UI), expires, and is consumed by value when executed, so the same
-//! plan object cannot run twice. Every operation is revalidated right before acting.
+//! A plan lists exact operations on exact objects. It is created from backend data
+//! (never from paths sent by the UI), expires, and is consumed by value when executed,
+//! so the same plan cannot run twice. Right before acting, every object is locked and
+//! compared with the one in the plan, and it is moved through that same lock.
 
-use crate::cache::{DeletionCache, TrashFn};
+use crate::cache::DeletionCache;
+use crate::fsops::{self, Locked, Target};
+use crate::history::new_id;
 use crate::organize::MovePreview;
-use crate::scan::{ScanReport, suggest_keeper};
-use crate::{FileId, fsops, is_within};
+use crate::scan::ScanReport;
+use crate::{FileId, is_within};
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::fs;
 use std::io;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const PLAN_TTL_SECS: i64 = 15 * 60;
 
@@ -26,12 +29,17 @@ pub enum Action {
         keep: FileId,
         keep_display: String,
         hash: String,
+        #[serde(skip)]
+        keep_target: Target,
     },
     /// Move a file to a new folder without overwriting.
     Move {
         #[serde(skip)]
         to: PathBuf,
         to_display: String,
+        /// Where the destination folder really is (or will be once created).
+        #[serde(skip)]
+        to_real: PathBuf,
     },
 }
 
@@ -40,12 +48,18 @@ pub struct PlanOp {
     pub file: FileId,
     pub display: String,
     pub size: u64,
+    /// The object the user approves; nothing else is ever moved in its place.
+    #[serde(skip)]
+    pub target: Target,
     pub action: Action,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Plan {
     pub id: String,
+    /// Report the file IDs belong to.
+    #[serde(skip)]
+    pub report: u64,
     pub created_at: i64,
     pub ops: Vec<PlanOp>,
     pub total_bytes: u64,
@@ -59,31 +73,38 @@ pub enum PlanError {
     HardLinked(FileId),
     WouldRemoveAll(usize),
     Conflict(FileId),
+    Changed(FileId),
+    OutOfScope(FileId),
+    OtherVolume(FileId),
+    Destination(FileId),
 }
 
 impl fmt::Display for PlanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PlanError::Empty => write!(f, "No hay archivos seleccionados."),
-            PlanError::Unknown(_) => write!(
-                f,
+        f.write_str(match self {
+            PlanError::Empty => "No hay archivos seleccionados.",
+            PlanError::Unknown(_) => {
                 "Un archivo seleccionado ya no está en los resultados. Vuelve a analizar."
-            ),
-            PlanError::NotDuplicate(_) => {
-                write!(f, "Solo se pueden retirar copias de un grupo verificado.")
             }
-            PlanError::HardLinked(_) => write!(
-                f,
+            PlanError::NotDuplicate(_) => "Solo se pueden retirar copias de un grupo verificado.",
+            PlanError::HardLinked(_) => {
                 "El archivo tiene enlaces físicos: retirarlo no libera espacio."
-            ),
-            PlanError::WouldRemoveAll(_) => {
-                write!(f, "Debe conservarse al menos una copia de cada grupo.")
             }
-            PlanError::Conflict(_) => write!(
-                f,
+            PlanError::WouldRemoveAll(_) => "Debe conservarse al menos una copia de cada grupo.",
+            PlanError::Conflict(_) => {
                 "Hay un conflicto de destino: no se sobrescribe ningún archivo."
-            ),
-        }
+            }
+            PlanError::Changed(_) => {
+                "Un archivo seleccionado cambió desde el análisis. Vuelve a analizar."
+            }
+            PlanError::OutOfScope(_) => {
+                "Un archivo seleccionado está ahora fuera de las carpetas analizadas."
+            }
+            PlanError::OtherVolume(_) => {
+                "El destino está en otra unidad: solo se mueve dentro de la misma."
+            }
+            PlanError::Destination(_) => "No se puede comprobar la carpeta de destino.",
+        })
     }
 }
 
@@ -93,10 +114,8 @@ impl std::error::Error for PlanError {}
 #[serde(tag = "status", content = "detail", rename_all = "snake_case")]
 pub enum Outcome {
     Cached(String),
-    Trashed,
     Moved(String),
     Blocked(String),
-    Failed(String),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -105,34 +124,27 @@ pub struct OpResult {
     pub display: String,
     pub size: u64,
     pub outcome: Outcome,
+    /// New path of a file that was moved to another folder.
+    #[serde(skip)]
+    pub to: Option<PathBuf>,
 }
+
+/// Records one operation durably, before it runs (`None`) and after (`Some`).
+pub type Journal<'a> = &'a mut dyn FnMut(usize, &PlanOp, Option<&Outcome>) -> io::Result<()>;
 
 pub struct Exec<'a> {
     pub cache: &'a mut DeletionCache,
-    pub trash: TrashFn<'a>,
+    pub journal: Journal<'a>,
     pub cancel: &'a AtomicBool,
 }
 
-/// Unique, unguessable-enough plan id derived from time, a counter and the operations.
-fn plan_id(now: i64, ops: &[PlanOp]) -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut h = blake3::Hasher::new();
-    h.update(&now.to_le_bytes());
-    h.update(&COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    h.update(&std::process::id().to_le_bytes());
-    for op in ops {
-        h.update(&op.file.to_le_bytes());
-    }
-    h.finalize().to_hex()[..16].to_string()
-}
-
-fn finish(ops: Vec<PlanOp>, now: i64) -> Plan {
-    let total_bytes = ops.iter().map(|o| o.size).sum();
+fn finish(kind: &str, r: &ScanReport, ops: Vec<PlanOp>, now: i64) -> Plan {
     Plan {
-        id: plan_id(now, &ops),
+        id: new_id(kind),
+        report: r.id,
         created_at: now,
+        total_bytes: ops.iter().map(|o| o.size).sum(),
         ops,
-        total_bytes,
     }
 }
 
@@ -141,6 +153,26 @@ fn live(r: &ScanReport, id: FileId) -> Result<&crate::scan::FileEntry, PlanError
         .get(id)
         .filter(|f| !f.removed)
         .ok_or(PlanError::Unknown(id))
+}
+
+/// Identifies the object behind a listed file, which must be the one that was analyzed
+/// and must really lie inside the authorized folder.
+fn capture(r: &ScanReport, id: FileId) -> Result<Target, PlanError> {
+    let f = live(r, id)?;
+    let t = fsops::target_of(&f.path).map_err(|_| PlanError::Changed(id))?;
+    let as_scanned = match &f.stamp {
+        Some(s) => s.same_file(&t.stamp),
+        // Never opened by the scan (no other file shares its size): what was listed.
+        None => t.stamp.size == f.size && t.stamp.modified_secs() == f.modified,
+    };
+    if !as_scanned {
+        return Err(PlanError::Changed(id));
+    }
+    let scope = r.roots[f.root].real.as_deref();
+    if !scope.is_some_and(|s| is_within(&t.real, s)) {
+        return Err(PlanError::OutOfScope(id));
+    }
+    Ok(t)
 }
 
 /// Plan to move the selected redundant copies to the deletion cache.
@@ -155,41 +187,47 @@ pub fn cleanup_plan(r: &ScanReport, selected: &[FileId], now: i64) -> Result<Pla
         .enumerate()
         .flat_map(|(gi, g)| g.members.iter().map(move |&m| (m, gi)))
         .collect();
+    // One kept copy per group, chosen and identified once.
+    let mut kept: HashMap<usize, (FileId, Target)> = HashMap::new();
     let mut ops = Vec::new();
     for &id in &selected {
         let f = live(r, id)?;
         let gi = *group_of.get(&id).ok_or(PlanError::NotDuplicate(id))?;
+        let g = &r.groups[gi];
         if f.links > 1 {
             return Err(PlanError::HardLinked(id));
         }
-        let g = &r.groups[gi];
-        let remaining: Vec<FileId> = g
-            .members
-            .iter()
-            .copied()
-            .filter(|m| !selected.contains(m))
-            .collect();
-        if remaining.is_empty() {
-            return Err(PlanError::WouldRemoveAll(g.id));
+        if let Entry::Vacant(slot) = kept.entry(gi) {
+            let (suggested, _) = r.keeper(g);
+            let keep = if selected.contains(&suggested) {
+                *g.members
+                    .iter()
+                    .find(|m| !selected.contains(m))
+                    .ok_or(PlanError::WouldRemoveAll(g.id))?
+            } else {
+                suggested
+            };
+            slot.insert((keep, capture(r, keep)?));
         }
-        let (suggested, _) = suggest_keeper(&r.files, &g.members);
-        let keep = if remaining.contains(&suggested) {
-            suggested
-        } else {
-            remaining[0]
-        };
+        let (keep, keep_target) = kept[&gi].clone();
+        let target = capture(r, id)?;
+        if target.stamp.links > 1 || target.stamp.same_object(&keep_target.stamp) {
+            return Err(PlanError::HardLinked(id));
+        }
         ops.push(PlanOp {
             file: id,
             display: f.display.clone(),
             size: f.size,
+            target,
             action: Action::Cache {
                 keep,
                 keep_display: r.files[keep].display.clone(),
                 hash: g.hash.clone(),
+                keep_target,
             },
         });
     }
-    Ok(finish(ops, now))
+    Ok(finish("cleanup", r, ops, now))
 }
 
 /// Plan to apply the selected organizer previews (conflicts are refused).
@@ -212,122 +250,143 @@ pub fn organize_plan(
         if p.conflict.is_some() {
             return Err(PlanError::Conflict(id));
         }
+        let target = capture(r, id)?;
+        let (to_real, volume) =
+            p.to.parent()
+                .and_then(|d| fsops::real_dir(d).ok())
+                .ok_or(PlanError::Destination(id))?;
+        if volume != target.stamp.volume {
+            return Err(PlanError::OtherVolume(id));
+        }
         ops.push(PlanOp {
             file: id,
             display: f.display.clone(),
             size: f.size,
+            target,
             action: Action::Move {
                 to: p.to.clone(),
                 to_display: p.to_display.clone(),
+                to_real,
             },
         });
     }
-    Ok(finish(ops, now))
+    Ok(finish("organize", r, ops, now))
 }
 
 fn blocked(msg: &str) -> Outcome {
     Outcome::Blocked(msg.to_string())
 }
 
-fn hash_is(path: &std::path::Path, expected: &str, cancel: &AtomicBool) -> bool {
-    fsops::hash_file(path, None, cancel).is_ok_and(|(h, _)| h.to_hex().as_str() == expected)
+/// Nothing was changed: the object could not be secured or is not the approved one.
+fn refused(what: &str, e: &io::Error) -> Outcome {
+    Outcome::Blocked(format!("{what}: {}.", fsops::explain(e)))
 }
 
-fn exec_cache(
-    r: &mut ScanReport,
-    file: FileId,
-    keep: FileId,
-    hash: &str,
-    ctx: &mut Exec<'_>,
-    now: i64,
-) -> Outcome {
-    // `get`: a plan built from an older scan may name IDs this report does not have.
-    let (Some(f), Some(k)) = (r.files.get(file), r.files.get(keep)) else {
-        return blocked("El análisis cambió desde que se creó el plan. Revísalo de nuevo.");
+fn exec_cache(op: &PlanOp, keep: &Target, hash: &str, ctx: &mut Exec<'_>, now: i64) -> Outcome {
+    let same = |l: &Locked| l.hash(ctx.cancel).map(|h| h.to_hex().as_str() == hash);
+    let file = match Locked::open(&op.target, true) {
+        Ok(l) => l,
+        Err(e) => return refused("No se retira", &e),
     };
-    if k.removed || !fsops::unchanged(&k.path, k.size, k.modified) {
-        return blocked("La copia a conservar cambió o ya no existe: no se retira nada.");
+    // Held until the copy has been moved, so the survivor cannot vanish or change meanwhile.
+    let keep = match Locked::open(keep, false) {
+        Ok(l) => l,
+        Err(e) => return refused("No se retira nada, falla la copia a conservar", &e),
+    };
+    // Already implied by the plan and by both locks; repeated because it must never fail.
+    if file.target.stamp.links > 1 || file.target.stamp.same_object(&keep.target.stamp) {
+        return blocked("Es el mismo archivo físico que la copia a conservar.");
     }
-    if !fsops::unchanged(&f.path, f.size, f.modified) {
-        return blocked("El archivo cambió desde el análisis. Vuelve a analizar.");
+    match (same(&file), same(&keep)) {
+        (Ok(true), Ok(true)) => {}
+        (Err(e), _) | (_, Err(e)) => return refused("No se pudo comprobar el contenido", &e),
+        _ => return blocked("El contenido ya no coincide con el verificado. Vuelve a analizar."),
     }
-    if !hash_is(&f.path, hash, ctx.cancel) || !hash_is(&k.path, hash, ctx.cancel) {
-        return blocked("El contenido ya no coincide con el verificado. Vuelve a analizar.");
-    }
-    let (path, size) = (f.path.clone(), f.size);
-    let outcome = match ctx.cache.put(&path, size, hash, now) {
+    match ctx.cache.put(file, hash, now) {
         Ok(entry) => Outcome::Cached(entry),
-        Err(e) if fsops::is_cross_device(&e) => match (ctx.trash)(&path) {
-            Ok(()) => Outcome::Trashed,
-            Err(t) => Outcome::Failed(format!(
-                "No se pudo enviar a la papelera ({t}). El archivo no se ha tocado."
-            )),
-        },
-        Err(e) => Outcome::Failed(format!(
-            "No se pudo mover a la caché: {e}. El archivo no se ha tocado."
-        )),
-    };
-    if matches!(outcome, Outcome::Cached(_) | Outcome::Trashed) {
-        r.mark_removed(file);
-    }
-    outcome
-}
-
-fn exec_move(r: &mut ScanReport, file: FileId, to: &std::path::Path) -> Outcome {
-    let Some(f) = r.files.get(file) else {
-        return blocked("El análisis cambió desde que se creó el plan. Revísalo de nuevo.");
-    };
-    if !fsops::unchanged(&f.path, f.size, f.modified) {
-        return blocked("El archivo cambió desde el análisis. Vuelve a analizar.");
-    }
-    if let Some(parent) = to.parent()
-        && let Err(e) = fs::create_dir_all(parent)
-    {
-        return Outcome::Failed(format!("No se pudo crear la carpeta de destino: {e}"));
-    }
-    match fsops::move_no_replace(&f.path, to) {
-        Ok(()) => {
-            let in_downloads = r.downloads.as_deref().is_some_and(|d| is_within(to, d));
-            let f = &mut r.files[file];
-            f.path = to.to_path_buf();
-            f.display = to.display().to_string();
-            f.in_downloads = in_downloads;
-            Outcome::Moved(f.display.clone())
-        }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            blocked("Ya existe un archivo en el destino: no se sobrescribe.")
-        }
-        Err(e) if fsops::is_cross_device(&e) => {
-            blocked("El destino está en otro volumen: no se mueve.")
-        }
-        Err(e) => Outcome::Failed(e.to_string()),
+        Err(e) => refused("No se retira", &e),
     }
 }
 
-/// Executes a plan. Taking `plan` by value makes a second execution impossible.
-pub fn execute(plan: Plan, r: &mut ScanReport, mut ctx: Exec<'_>, now: i64) -> Vec<OpResult> {
-    let expired = now - plan.created_at > PLAN_TTL_SECS || now < plan.created_at;
-    plan.ops
-        .into_iter()
-        .map(|op| {
-            let outcome = if expired {
-                blocked("El plan ha caducado. Revísalo de nuevo.")
-            } else if ctx.cancel.load(Ordering::Relaxed) {
-                blocked("Cancelado antes de ejecutar.")
-            } else {
-                match &op.action {
-                    Action::Cache { keep, hash, .. } => {
-                        exec_cache(r, op.file, *keep, hash, &mut ctx, now)
-                    }
-                    Action::Move { to, .. } => exec_move(r, op.file, to),
-                }
+fn exec_move(op: &PlanOp, to: &Path, to_real: &Path) -> Outcome {
+    let (Some(parent), Some(name)) = (to.parent(), to.file_name()) else {
+        return blocked("El destino no es válido.");
+    };
+    let file = match Locked::open(&op.target, true) {
+        Ok(l) => l,
+        Err(e) => return refused("No se mueve", &e),
+    };
+    // The content is not hashed here, so not even its metadata may have changed.
+    if file.target.stamp != op.target.stamp {
+        return blocked("El archivo cambió desde que se creó el plan. Revísalo de nuevo.");
+    }
+    let dir = match fsops::ensure_dir(parent, to_real) {
+        Ok(d) => d,
+        Err(e) => return refused("No se puede usar la carpeta de destino", &e),
+    };
+    match file.move_into(&dir, name) {
+        Ok(_) => Outcome::Moved(to.display().to_string()),
+        Err(e) => refused("No se mueve", &e),
+    }
+}
+
+/// Executes a plan built from report `report`. Taking `plan` by value makes a second
+/// execution impossible. An operation that cannot be journaled is not attempted, and
+/// nothing else runs after one whose result could not be written.
+pub fn execute(plan: Plan, report: u64, mut ctx: Exec<'_>, now: i64) -> Vec<OpResult> {
+    let stale = if plan.report != report {
+        Some("El análisis cambió desde que se creó el plan. Revísalo de nuevo.")
+    } else if now - plan.created_at > PLAN_TTL_SECS || now < plan.created_at {
+        Some("El plan ha caducado. Revísalo de nuevo.")
+    } else {
+        None
+    };
+    let mut journal_broken = false;
+    let mut results = Vec::new();
+    for (i, op) in plan.ops.into_iter().enumerate() {
+        let outcome = if let Some(why) = stale {
+            blocked(why)
+        } else if ctx.cancel.load(Ordering::Relaxed) {
+            blocked("Cancelado antes de ejecutar.")
+        } else if journal_broken || (ctx.journal)(i, &op, None).is_err() {
+            blocked("No se pudo escribir el historial: no se toca el archivo.")
+        } else {
+            let done = match &op.action {
+                Action::Cache {
+                    keep_target, hash, ..
+                } => exec_cache(&op, keep_target, hash, &mut ctx, now),
+                Action::Move { to, to_real, .. } => exec_move(&op, to, to_real),
             };
-            OpResult {
-                file: op.file,
-                display: op.display,
-                size: op.size,
-                outcome,
-            }
-        })
-        .collect()
+            journal_broken = (ctx.journal)(i, &op, Some(&done)).is_err();
+            done
+        };
+        let to = match (&outcome, op.action) {
+            (Outcome::Moved(_), Action::Move { to, .. }) => Some(to),
+            _ => None,
+        };
+        results.push(OpResult {
+            file: op.file,
+            display: op.display,
+            size: op.size,
+            outcome,
+            to,
+        });
+    }
+    results
+}
+
+/// Brings the report up to date with what was done, as a new scan would see it.
+pub fn apply(r: &mut ScanReport, results: &[OpResult]) {
+    let mut gone = HashSet::new();
+    for res in results {
+        let leaves = match (&res.outcome, &res.to) {
+            (Outcome::Cached(_), _) => true,
+            (Outcome::Moved(_), Some(to)) => !r.relocate(res.file, to),
+            _ => false,
+        };
+        if leaves {
+            gone.insert(res.file);
+        }
+    }
+    r.remove(&gone);
 }

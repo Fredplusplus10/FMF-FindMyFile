@@ -36,6 +36,23 @@ const NOISE: &[&str] = &[
 pub struct SimilarGroup {
     pub key: String,
     pub members: Vec<FileId>,
+    /// Identifies these exact files: an answer about them is never reused for others
+    /// that merely share the name.
+    pub context_key: String,
+}
+
+fn context_key(files: &[FileEntry], key: &str, members: &[FileId]) -> String {
+    let mut paths: Vec<&[u8]> = members
+        .iter()
+        .map(|&m| files[m].path.as_os_str().as_encoded_bytes())
+        .collect();
+    paths.sort_unstable();
+    let mut h = blake3::Hasher::new();
+    h.update(key.as_bytes());
+    for p in paths {
+        h.update(&[0]).update(p);
+    }
+    h.finalize().to_hex().to_string()
 }
 
 fn is_noise(t: &str) -> bool {
@@ -66,7 +83,8 @@ pub fn find_similar(files: &[FileEntry], groups: &[DupGroup]) -> Vec<SimilarGrou
         .flat_map(|g| g.members.iter().map(move |&m| (m, g.id)))
         .collect();
     let mut buckets: BTreeMap<String, Vec<FileId>> = BTreeMap::new();
-    for f in files.iter().filter(|f| !f.removed) {
+    // Another name of the same physical file is not another file.
+    for f in files.iter().filter(|f| !f.removed && f.alias_of.is_none()) {
         if let Some(key) = normalize(&f.name) {
             buckets.entry(key).or_default().push(f.id);
         }
@@ -74,8 +92,8 @@ pub fn find_similar(files: &[FileEntry], groups: &[DupGroup]) -> Vec<SimilarGrou
     buckets
         .into_iter()
         .filter(|(_, ids)| ids.len() >= 2 && ids.len() <= MAX_GROUP)
-        // Same-size files outside a verified group were proven different, so a
-        // file's "content key" is its group or itself.
+        // A file's "content key" is its group or itself. Members that could not be compared
+        // carry `unverified`: the group says the names are alike, not that they differ.
         .filter(|(_, ids)| {
             ids.iter()
                 .map(|id| group_of.get(id).map_or((false, *id), |g| (true, *g)))
@@ -83,6 +101,10 @@ pub fn find_similar(files: &[FileEntry], groups: &[DupGroup]) -> Vec<SimilarGrou
                 .len()
                 >= 2
         })
-        .map(|(key, members)| SimilarGroup { key, members })
+        .map(|(key, members)| SimilarGroup {
+            context_key: context_key(files, &key, &members),
+            key,
+            members,
+        })
         .collect()
 }

@@ -15,8 +15,8 @@
         "title": "FindMyFile",
         "width": 1320,
         "height": 860,
-        "minWidth": 1024,
-        "minHeight": 680,
+        "minWidth": 640,
+        "minHeight": 480,
         "center": true
       }
     ],
@@ -45,7 +45,7 @@
       "../src/fonts/OFL.txt": "licenses/Inter-OFL.txt"
     },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }
     }
   }
 }

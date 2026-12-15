@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "../Icon";
 import { api, errorText, type Candidate } from "../lib/api";
-import { count } from "../lib/format";
+import { plural } from "../lib/format";
 import { ErrorBox, PageHead, useApp } from "../ui";
 
 export default function Selection({ onStarted }: { onStarted: () => void }) {
@@ -52,7 +52,7 @@ export default function Selection({ onStarted }: { onStarted: () => void }) {
     <div className="page fit">
       <PageHead title="¿Qué carpetas quieres analizar?" sub="El análisis examina archivos sin modificarlos." />
       {error && <ErrorBox message={error} />}
-      <div className="cols cols-inspector" style={{ gridTemplateColumns: "1fr minmax(300px, 32%)" }}>
+      <div className="cols cols-scope">
         <section className="panel" aria-labelledby="sel-title">
           <h2 className="panel-title" id="sel-title">Seleccionar carpetas</h2>
           <div className="list-rows grow">
@@ -74,7 +74,7 @@ export default function Selection({ onStarted }: { onStarted: () => void }) {
         </section>
         <aside className="panel" aria-labelledby="scope-title">
           <h2 className="panel-title" id="scope-title">Alcance del análisis</h2>
-          <div className="metric">{count(chosen.size)} {chosen.size === 1 ? "carpeta" : "carpetas"}</div>
+          <div className="metric">{plural(chosen.size, "carpeta")}</div>
           <div className="stack grow" style={{ gap: 8 }}>
             <strong style={{ fontSize: 16 }}>Exclusiones predeterminadas</strong>
             <span className="muted">Sistema y enlaces simbólicos</span>
