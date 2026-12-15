@@ -3,8 +3,10 @@
 //! Every decision about user files lives in this crate, independent of the
 //! desktop shell, so it can be tested with synthetic temporary folders.
 
+pub mod cache;
 pub mod fsops;
 pub mod organize;
+pub mod plan;
 pub mod scan;
 pub mod similar;
 pub mod summary;

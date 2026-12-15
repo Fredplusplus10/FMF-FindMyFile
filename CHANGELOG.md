@@ -9,6 +9,55 @@ To be stated once the desktop application is built and verified (see the last en
 
 ---
 
+## [0.2.0] — Safe operations: plans, deletion cache, organizer moves
+
+### Added
+- `plan`: immutable plans built from backend data only (file IDs, never UI paths), 15-minute expiry,
+  consumed **by value** on execution so the same plan object cannot run twice (checked by the compiler).
+- Cleanup plans refuse: empty selections, unknown or removed files, files outside a verified group,
+  hard-linked files (removing a link frees nothing) and any selection that would remove **every** copy.
+- Revalidation right before each operation: the file and the kept copy must still be regular files
+  with the recorded size and mtime, and **both must re-hash to the verified BLAKE3**.
+- `cache`: deletion cache. A removed copy is renamed (same volume, no data copied) into
+  `<app data>/<entry>/<name>`; the manifest is written first (journal), so a crash can never leave an
+  invisible file. Restore never overwrites. `select_evictions` enforces a size and an age limit,
+  oldest first; evicted entries go to the OS trash and stay cached if the trash fails.
+- `fsops::move_no_replace`: `MoveFileExW` without `REPLACE_EXISTING`/`COPY_ALLOWED` on Windows,
+  `link` + `unlink` on Unix. Fails if the destination exists or is on another volume.
+- Organizer plans refuse conflicting previews; a destination created after the preview is detected
+  at execution time and the move is blocked.
+
+### Why these choices
+- **`std::fs::rename` is not used for user files**: it silently replaces an existing destination on
+  every platform. The native no-replace primitives make "never overwrite" atomic instead of a racy
+  check-then-move.
+- **Deletion cache instead of the OS trash as the first stop**: a same-volume rename is atomic and
+  restorable to the exact original path from inside the app; the Windows recycle bin may delete files
+  permanently when they exceed its capacity. The trash is only used for eviction and other volumes.
+- **One `unsafe` block** (the `MoveFileExW` call), isolated in `fsops` with a `SAFETY` comment.
+
+### Tests (type: adversarial, on synthetic temp folders)
+17 tests in `crates/fmf-core/tests/safety.rs`:
+- moving never overwrites (both files intact); cross-device errors are recognized;
+- cache round trip, restore refuses to overwrite a new file at the original path, manifest survives reopen;
+- eviction by size and by age, oldest first; a failed trash call keeps the entry (no permanent delete);
+- plans refuse removing every copy, non-duplicates, unknown IDs, empty selections and hard-linked files;
+- **file edited after the scan** (same size, new bytes) → blocked, file untouched;
+- **kept copy deleted after the scan** → blocked, the last copy is never removed;
+- **expired plan** → blocked; organizer: destination created after the preview → blocked, nothing overwritten.
+
+Commands and results (Windows 11, Rust 1.100.1):
+```text
+cargo fmt --all -- --check                                      -> ok
+cargo clippy --workspace --all-targets -- -D warnings           -> 0 warnings
+cargo test --workspace (run 3 times)                            -> 37 passed (20 engine + 17 safety), 0 failed
+```
+
+Not tested yet: the cross-volume fallback to the OS trash with a real second volume, and Unix moves
+(no native macOS/Linux environment).
+
+---
+
 ## [0.1.0] — Read-only engine
 
 ### Added
