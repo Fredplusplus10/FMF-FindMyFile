@@ -9,3 +9,9 @@ covered by the Apache License. All rights to these files are reserved by the
 FindMyFile authors until a separate licensing decision is published. They are
 included so the application can be built from source; do not reuse them to
 brand other products.
+
+Third-party material bundled with the application:
+- Inter typeface (src/fonts/), Copyright (c) 2016 The Inter Project Authors,
+  licensed under the SIL Open Font License 1.1 (see src/fonts/OFL.txt).
+- Rust crates and npm packages are listed with their licences in Cargo.lock
+  and package-lock.json; see docs/AUDIT.md for the licence check.

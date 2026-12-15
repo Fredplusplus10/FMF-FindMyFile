@@ -32,13 +32,19 @@ pub struct Summary {
     pub by_age: Vec<Bucket>,
 }
 
-fn age_bucket(modified: i64, now: i64) -> (&'static str, &'static str) {
+/// Age bucket (key, label) of a modification time.
+pub fn age_bucket(modified: i64, now: i64) -> (&'static str, &'static str) {
     match now - modified {
         a if a < 30 * DAY => ("month", "Último mes"),
         a if a < 365 * DAY => ("year", "Último año"),
         a if a < 3 * 365 * DAY => ("three_years", "1–3 años"),
         _ => ("older", "Más de 3 años"),
     }
+}
+
+/// Stable key of a category in the type map.
+pub fn type_key(c: crate::Category) -> String {
+    format!("{c:?}").to_lowercase()
 }
 
 fn add(map: &mut BTreeMap<String, Bucket>, key: &str, label: &str, bytes: u64) {
@@ -76,12 +82,7 @@ pub fn summarize(r: &ScanReport, similar_groups: usize, now: i64) -> Summary {
             recoverable += f.size;
             let root = &r.roots[f.root];
             add(&mut folder, &f.root.to_string(), &root.label, f.size);
-            add(
-                &mut kind,
-                &format!("{:?}", f.category).to_lowercase(),
-                f.category.label(),
-                f.size,
-            );
+            add(&mut kind, &type_key(f.category), f.category.label(), f.size);
             let (k, l) = age_bucket(f.modified, now);
             add(&mut age, k, l, f.size);
         }
