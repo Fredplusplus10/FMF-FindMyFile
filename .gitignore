@@ -1,0 +1,33 @@
+# Instrucciones de sesión: temporales y exclusivamente locales.
+PROMPT_*.md
+
+# Material de transferencia y referencias privadas.
+/IMPORT.md
+/Verify-Kit.ps1
+/SHA256SUMS.txt
+/FMF_Development_Kit.zip
+/docs/design/archive/
+/docs/handoff/PREFLIGHT.md
+
+# Configuración privada y artefactos generados.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+/node_modules/
+**/node_modules/
+/target/
+**/target/
+/dist/
+**/dist/
+/coverage/
+.DS_Store
+Thumbs.db

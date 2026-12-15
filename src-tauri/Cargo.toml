@@ -1,0 +1,26 @@
+[package]
+name = "findmyfile"
+description = "FindMyFile desktop application"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "findmyfile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+fmf-core = { path = "../crates/fmf-core" }
+notify = "8.2.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2.11.6", features = [] }
+tauri-plugin-dialog = "2.7.3"
+tauri-plugin-opener = "2.5.5"
+trash = "5.2.9"
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
