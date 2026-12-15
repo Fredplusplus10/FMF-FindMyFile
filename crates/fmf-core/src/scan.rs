@@ -277,7 +277,7 @@ fn enumerate(
                 removed: false,
                 path,
             });
-            if id % 512 == 0 {
+            if id.is_multiple_of(512) {
                 progress(Progress {
                     phase: Phase::Enumerating,
                     files: id as u64 + 1,
@@ -337,7 +337,7 @@ impl HashJob<'_> {
                 .map(|&id| {
                     let res = fsops::hash_file(&r.files[id].path, limit, self.cancel);
                     let d = self.done.fetch_add(1, Ordering::Relaxed) + 1;
-                    if d % 64 == 0 {
+                    if d.is_multiple_of(64) {
                         (self.progress)(Progress {
                             phase: Phase::Verifying,
                             files,
