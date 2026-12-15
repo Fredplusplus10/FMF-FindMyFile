@@ -12,6 +12,11 @@ repository.workspace = true
 name = "findmyfile_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Lets the app move and restore files. Off by default: until the fixes of AUDIT.md pass a
+# second independent audit, distributed builds analyze and prepare plans only.
+writes = []
+
 [dependencies]
 fmf-core = { path = "../crates/fmf-core" }
 notify = "8.2.1"
@@ -20,7 +25,9 @@ serde_json = "1.0.157"
 tauri = { version = "2.11.6", features = [] }
 tauri-plugin-dialog = "2.7.3"
 tauri-plugin-opener = "2.5.5"
-trash = "5.2.9"
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
