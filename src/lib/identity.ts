@@ -77,12 +77,13 @@ const TEXT_SURFACES: TokenKey[] = [
 ];
 const PAIRS: [TokenKey, TokenKey[], number][] = [
   ["text-primary", TEXT_SURFACES, 4.5],
-  ["text-secondary", ["background", "surface", "surface-raised", "surface-alt", "surface-muted"], 4.5],
+  ["text-secondary", ["background", "surface", "surface-raised", "surface-alt", "surface-muted", "surface-selected", "surface-hover"], 4.5],
   ["text-on-primary", ["primary", "primary-hover", "primary-pressed"], 4.5],
   ["text-on-selection", ["selection"], 4.5],
-  ["border", ["background", "surface"], 3],
+  // The line also outlines every `selection` fill, so a light selection stays visible.
+  ["border", ["background", "surface", "surface-muted", "chart-background"], 3],
   ["accent", ["background", "surface"], 3],
-  ["focus", ["background", "surface"], 3],
+  ["focus", ["background", "surface", "surface-raised", "surface-selected", "surface-muted"], 3],
 ];
 
 /** Text (4.5:1) and control/indicator (3:1) pairs that fail WCAG AA. */
@@ -148,15 +149,17 @@ export function findIdentity(id: string | undefined): Identity {
   return IDENTITIES.find((i) => i.id === id) ?? (IDENTITIES[0] as Identity);
 }
 
+/** The CSS variables of an identity, for the whole document or for one preview card. */
+export function identityVars(identity: Identity): Record<string, string> {
+  return Object.fromEntries(TOKEN_KEYS.map((k) => [`--${k}`, identity.tokens[k]]));
+}
+
 /** Applies an identity to the document: every token becomes a CSS variable. Nothing else changes. */
 export function applyIdentity(identity: Identity, el: HTMLElement = document.documentElement): void {
   // One frame without transitions so the whole interface changes at once.
   el.classList.add("identity-switch");
-  for (const k of TOKEN_KEYS) el.style.setProperty(`--${k}`, identity.tokens[k]);
-  el.style.setProperty("--logo-primary", identity.brand.front);
-  el.style.setProperty("--logo-secondary", identity.brand.rear);
-  el.style.setProperty("--logo-accent", identity.brand.fold);
-  el.style.colorScheme = identity.scheme === "dark" ? "dark" : "";
+  for (const [name, value] of Object.entries(identityVars(identity))) el.style.setProperty(name, value);
+  el.style.colorScheme = identity.scheme;
   el.dataset.identity = identity.id;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("identity-switch")));
 }
