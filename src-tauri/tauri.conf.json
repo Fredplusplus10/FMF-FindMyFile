@@ -45,7 +45,7 @@
       "../src/fonts/OFL.txt": "licenses/Inter-OFL.txt"
     },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }
     }
   }
 }
