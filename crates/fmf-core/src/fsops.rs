@@ -154,3 +154,90 @@ pub fn is_cross_device(e: &io::Error) -> bool {
     let raw = if cfg!(windows) { 17 } else { 18 };
     e.kind() == io::ErrorKind::CrossesDevices || e.raw_os_error() == Some(raw)
 }
+
+/// Whether the Windows Recycle Bin will keep `size` bytes from `path`.
+///
+/// The shell deletes permanently (without asking, under the flags the trash
+/// crate uses) when the volume has no Recycle Bin (removable or network
+/// drives), when it is set to "delete immediately", or when the file is larger
+/// than the bin's maximum size. Those cases are refused here so the file stays.
+#[cfg(windows)]
+pub fn recycle_bin_accepts(path: &Path, size: u64) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
+    };
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    const DRIVE_FIXED: u32 = 3;
+    let refuse =
+        || Err("La papelera de esta unidad no puede guardarlo: no se toca el archivo.".into());
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let text = |b: &[u16]| {
+        String::from_utf16_lossy(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())])
+    };
+
+    let mut root = [0u16; 512];
+    let mut volume = [0u16; 64];
+    let mut total = 0u64;
+    // SAFETY: every input is NUL-terminated and every output buffer length is passed.
+    let ok = unsafe {
+        GetVolumePathNameW(
+            wide(path.as_os_str()).as_ptr(),
+            root.as_mut_ptr(),
+            root.len() as u32,
+        ) != 0
+            && GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED
+            && GetVolumeNameForVolumeMountPointW(
+                root.as_ptr(),
+                volume.as_mut_ptr(),
+                volume.len() as u32,
+            ) != 0
+            && GetDiskFreeSpaceExW(
+                root.as_ptr(),
+                std::ptr::null_mut(),
+                &mut total,
+                std::ptr::null_mut(),
+            ) != 0
+    };
+    if !ok {
+        return refuse();
+    }
+    // "\\?\Volume{GUID}\" -> per-volume settings under Explorer\BitBucket\Volume\{GUID}.
+    let volume = text(&volume);
+    let guid = volume
+        .find('{')
+        .map_or("", |i| volume[i..].trim_end_matches('\\'));
+    let key = wide(
+        format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}")
+            .as_ref(),
+    );
+    let dword = |name: &str| {
+        let (mut v, mut n) = (0u32, 4u32);
+        // SAFETY: NUL-terminated key/value names; `v` is a 4-byte buffer of length `n`.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                wide(name.as_ref()).as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&mut v as *mut u32).cast(),
+                &mut n,
+            )
+        };
+        (rc == 0).then_some(v)
+    };
+    if dword("NukeOnDelete") == Some(1) {
+        return refuse();
+    }
+    // MaxCapacity is in MiB. Without it, assume 5 % of the volume (conservative:
+    // Windows' default is at least that).
+    let cap = dword("MaxCapacity").map_or(total / 20, |mib| u64::from(mib) * 1024 * 1024);
+    if size > cap { refuse() } else { Ok(()) }
+}
+
+/// macOS and Linux trash implementations fail instead of deleting, so no check is needed.
+#[cfg(not(windows))]
+pub fn recycle_bin_accepts(_path: &Path, _size: u64) -> Result<(), String> {
+    Ok(())
+}

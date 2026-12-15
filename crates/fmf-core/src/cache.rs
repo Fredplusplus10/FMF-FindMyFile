@@ -52,9 +52,17 @@ impl DeletionCache {
             counter: 0,
         };
         let before = cache.entries.len();
-        cache
-            .entries
-            .retain(|e| cache.dir.join(&e.id).join(&e.name).is_file());
+        // Single plain components only: a tampered manifest must not point outside the cache.
+        let plain = |s: &str| {
+            let mut c = Path::new(s).components();
+            matches!(
+                (c.next(), c.next()),
+                (Some(std::path::Component::Normal(_)), None)
+            )
+        };
+        cache.entries.retain(|e| {
+            plain(&e.id) && plain(&e.name) && cache.dir.join(&e.id).join(&e.name).is_file()
+        });
         if cache.entries.len() != before {
             cache.save()?;
         }
@@ -143,7 +151,9 @@ impl DeletionCache {
         }
         fsops::move_no_replace(&self.stored(&entry), &entry.original)?;
         self.entries.remove(pos);
-        self.save()?;
+        // The file is already back; a failed save self-heals on the next open
+        // (entries whose stored file is gone are dropped), so do not report failure.
+        let _ = self.save();
         let _ = fs::remove_dir(self.dir.join(&entry.id));
         Ok(entry.original)
     }

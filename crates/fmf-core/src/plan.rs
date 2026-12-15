@@ -241,7 +241,10 @@ fn exec_cache(
     ctx: &mut Exec<'_>,
     now: i64,
 ) -> Outcome {
-    let (f, k) = (&r.files[file], &r.files[keep]);
+    // `get`: a plan built from an older scan may name IDs this report does not have.
+    let (Some(f), Some(k)) = (r.files.get(file), r.files.get(keep)) else {
+        return blocked("El análisis cambió desde que se creó el plan. Revísalo de nuevo.");
+    };
     if k.removed || !fsops::unchanged(&k.path, k.size, k.modified) {
         return blocked("La copia a conservar cambió o ya no existe: no se retira nada.");
     }
@@ -271,7 +274,9 @@ fn exec_cache(
 }
 
 fn exec_move(r: &mut ScanReport, file: FileId, to: &std::path::Path) -> Outcome {
-    let f = &r.files[file];
+    let Some(f) = r.files.get(file) else {
+        return blocked("El análisis cambió desde que se creó el plan. Revísalo de nuevo.");
+    };
     if !fsops::unchanged(&f.path, f.size, f.modified) {
         return blocked("El archivo cambió desde el análisis. Vuelve a analizar.");
     }

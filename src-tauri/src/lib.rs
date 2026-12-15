@@ -12,7 +12,7 @@ use fmf_core::scan::{
 };
 use fmf_core::similar::{self, SimilarGroup};
 use fmf_core::summary::{self, Summary, age_bucket, type_key};
-use fmf_core::{FileId, is_within};
+use fmf_core::{FileId, fsops, is_within};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::de::DeserializeOwned;
@@ -150,6 +150,9 @@ fn record(kind: &str, items: Vec<HistoryItem>) -> HistoryRecord {
 }
 
 fn trash_fn(p: &Path) -> Result<(), String> {
+    // Refuse where the OS "trash" would really be a permanent delete (see fsops).
+    let size = fs::metadata(p).map_err(|e| e.to_string())?.len();
+    fsops::recycle_bin_accepts(p, size)?;
     trash::delete(p).map_err(|e| e.to_string())
 }
 
@@ -335,11 +338,16 @@ async fn start_scan(app: AppHandle, state: State<'_, AppState>, ids: Vec<usize>)
                 let _ = app.emit("scan-progress", &p);
             }
         };
-        let result = scan::scan(&cfg, &st.cancel, &progress);
+        // A panic must not leave `scanning` set forever (it would block every later scan).
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            scan::scan(&cfg, &st.cancel, &progress)
+        }))
+        .ok()
+        .and_then(Result::ok);
         let mut inner = lock(&st);
         inner.scanning = false;
-        let ok = result.is_ok();
-        if let Ok(r) = result {
+        let ok = result.is_some();
+        if let Some(r) = result {
             let s = summary::summarize(&r, 0, now());
             let item = HistoryItem {
                 file: format!("{} carpetas", r.roots.len()),
@@ -349,6 +357,7 @@ async fn start_scan(app: AppHandle, state: State<'_, AppState>, ids: Vec<usize>)
             };
             let _ = append_history(&inner.data_dir, &record("scan", vec![item]));
             inner.report = Some(r);
+            inner.pending = None; // file IDs in a plan belong to the report it was built from
             inner.stale = false;
             refresh_derived(&mut inner);
         }
@@ -656,6 +665,7 @@ async fn get_organize(state: State<'_, AppState>) -> CmdResult<OrganizeView> {
 #[tauri::command]
 async fn create_cleanup_plan(state: State<'_, AppState>, files: Vec<FileId>) -> CmdResult<Plan> {
     let mut inner = lock(&state);
+    not_scanning(&inner)?;
     let plan = plan::cleanup_plan(report(&inner)?, &files, now()).map_err(|e| e.to_string())?;
     inner.pending = Some(plan.clone());
     Ok(plan)
@@ -664,11 +674,21 @@ async fn create_cleanup_plan(state: State<'_, AppState>, files: Vec<FileId>) -> 
 #[tauri::command]
 async fn create_organize_plan(state: State<'_, AppState>, files: Vec<FileId>) -> CmdResult<Plan> {
     let mut inner = lock(&state);
+    not_scanning(&inner)?;
     refresh_derived(&mut inner);
     let plan = plan::organize_plan(report(&inner)?, &inner.previews, &files, now())
         .map_err(|e| e.to_string())?;
     inner.pending = Some(plan.clone());
     Ok(plan)
+}
+
+/// Plans name files by ID within one report: none are built while a new one is being made.
+fn not_scanning(inner: &Inner) -> CmdResult<()> {
+    if inner.scanning {
+        Err("Espera a que termine el análisis.".into())
+    } else {
+        Ok(())
+    }
 }
 
 fn item_of(r: &OpResult) -> HistoryItem {
@@ -843,11 +863,13 @@ async fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
     Ok(lock(&state).settings.clone())
 }
 
+fn limits_ok(s: &Settings) -> bool {
+    (0.5..=1000.0).contains(&s.cache_max_gb) && (1..=365).contains(&s.cache_max_days)
+}
+
 #[tauri::command]
 async fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
-    if !(0.5..=1000.0).contains(&settings.cache_max_gb)
-        || !(1..=365).contains(&settings.cache_max_days)
-    {
+    if !limits_ok(&settings) {
         return Err("Límites no válidos: entre 0,5 y 1000 GB y entre 1 y 365 días.".into());
     }
     let mut inner = lock(&state);
@@ -911,7 +933,9 @@ async fn set_watch(app: AppHandle, state: State<'_, AppState>, enabled: bool) ->
             .watch(root, RecursiveMode::Recursive)
             .map_err(|e| e.to_string())?;
     }
-    lock(&state).watcher = Some(watcher);
+    // `replace` + drop after the guard is gone: a concurrent call may have installed one.
+    let old = lock(&state).watcher.replace(watcher);
+    drop(old);
     Ok(())
 }
 
@@ -955,7 +979,10 @@ pub fn run() {
             fs::create_dir_all(&data_dir)?;
             let known = KnownDirs::from_os();
             let mut inner = Inner {
-                settings: read_json(&data_dir.join("settings.json")).unwrap_or_default(),
+                // A hand-edited or damaged file must not empty the cache at startup.
+                settings: read_json(&data_dir.join("settings.json"))
+                    .filter(limits_ok)
+                    .unwrap_or_default(),
                 contexts: read_json(&data_dir.join("contexts.json")).unwrap_or_default(),
                 cache: open_cache(&data_dir.join("cache"))?,
                 candidates: known_candidates(&known),

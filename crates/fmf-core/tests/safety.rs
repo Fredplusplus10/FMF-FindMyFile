@@ -369,3 +369,55 @@ fn organize_plan_refuses_conflicting_previews() {
         PlanError::Conflict(0)
     );
 }
+
+// --- Review fixes (v0.3.0) ---------------------------------------------------
+
+#[test]
+fn plans_from_an_older_scan_are_blocked_instead_of_panicking() {
+    let (t, r) = duplicate_pair();
+    let plan = cleanup_plan(&r, &[id(&r, "copy.bin")], NOW).unwrap();
+    // A newer scan of an empty folder: the plan's file IDs no longer exist.
+    let empty = tempfile::tempdir().unwrap();
+    let mut newer = scan_dir(empty.path(), None);
+    let mut cache = DeletionCache::open(t.path().join("cache")).unwrap();
+    let ctx = Exec {
+        cache: &mut cache,
+        trash: &no_trash,
+        cancel: &AtomicBool::new(false),
+    };
+    let res = execute(plan, &mut newer, ctx, NOW);
+    assert!(matches!(res[0].outcome, Outcome::Blocked(_)));
+    assert!(t.path().join("Downloads/copy.bin").exists());
+}
+
+#[test]
+fn cache_ignores_manifest_entries_that_point_outside_the_cache() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("cache");
+    fs::create_dir_all(&dir).unwrap();
+    write(&t.path().join("outside.txt"), b"not cached");
+    let mut bad = entry("..", 10, NOW);
+    bad.name = "outside.txt".into();
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_vec(&vec![bad]).unwrap(),
+    )
+    .unwrap();
+    let cache = DeletionCache::open(&dir).unwrap();
+    assert!(cache.entries().is_empty());
+    assert!(t.path().join("outside.txt").exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn recycle_bin_check_refuses_what_it_cannot_hold() {
+    let t = tempfile::tempdir().unwrap();
+    assert!(fmf_core::fsops::recycle_bin_accepts(t.path(), u64::MAX).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn recycle_bin_check_accepts_a_small_file_on_a_local_drive() {
+    let t = tempfile::tempdir().unwrap();
+    assert_eq!(fmf_core::fsops::recycle_bin_accepts(t.path(), 1), Ok(()));
+}
