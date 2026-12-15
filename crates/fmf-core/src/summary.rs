@@ -66,8 +66,11 @@ fn sorted(map: BTreeMap<String, Bucket>) -> Vec<Bucket> {
 
 /// Redundant copies are attributed to the location of each non-kept copy.
 pub fn summarize(r: &ScanReport, similar_groups: usize, now: i64) -> Summary {
+    // Extra names of one physical file are listed, but their bytes exist only once.
     let live = r.files.iter().filter(|f| !f.removed);
-    let (files, bytes) = live.fold((0u64, 0u64), |(n, b), f| (n + 1, b + f.size));
+    let (files, bytes) = live.fold((0u64, 0u64), |(n, b), f| {
+        (n + 1, b + if f.alias_of.is_none() { f.size } else { 0 })
+    });
     let (mut folder, mut kind, mut age) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
     let (mut copies, mut recoverable) = (0u64, 0u64);
     for g in &r.groups {
@@ -88,14 +91,14 @@ pub fn summarize(r: &ScanReport, similar_groups: usize, now: i64) -> Summary {
         }
     }
     Summary {
-        analyzed_bytes: bytes.saturating_sub(r.linked_bytes),
+        analyzed_bytes: bytes,
         files,
         redundant_copies: copies,
         recoverable_bytes: recoverable,
         groups: r.groups.len() as u64,
         similar_groups: similar_groups as u64,
         skipped: r.skipped_total as u64,
-        unverifiable: r.unverifiable as u64,
+        unverifiable: r.unverifiable() as u64,
         by_folder: sorted(folder),
         by_type: sorted(kind),
         by_age: sorted(age),

@@ -4,7 +4,9 @@
 //! desktop shell, so it can be tested with synthetic temporary folders.
 
 pub mod cache;
+pub mod explore;
 pub mod fsops;
+pub mod history;
 pub mod organize;
 pub mod plan;
 pub mod scan;

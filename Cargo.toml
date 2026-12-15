@@ -6,7 +6,7 @@ members = ["crates/fmf-core", "src-tauri"]
 version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
-rust-version = "1.88"
+rust-version = "1.89"
 repository = "https://github.com/Fredplusplus10/FMF-FindMyFile"
 
 [profile.release]

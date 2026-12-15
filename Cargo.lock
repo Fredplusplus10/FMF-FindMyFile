@@ -1064,7 +1064,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "winapi-util",
  "windows-sys 0.101.0",
 ]
 

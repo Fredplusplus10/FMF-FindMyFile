@@ -140,7 +140,6 @@ fn hard_links_are_one_physical_copy() {
         r.groups.is_empty(),
         "two links to one file are not two copies"
     );
-    assert_eq!(r.linked_bytes, 20);
     assert_eq!(summarize(&r, 0, 0).analyzed_bytes, 20);
 }
 
