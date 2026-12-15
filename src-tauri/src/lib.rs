@@ -243,9 +243,25 @@ struct Page<T> {
     page_size: usize,
 }
 
+impl<T> Page<T> {
+    fn map<U>(self, f: impl FnMut(T) -> U) -> Page<U> {
+        Page {
+            items: self.items.into_iter().map(f).collect(),
+            total: self.total,
+            page: self.page,
+            page_size: self.page_size,
+        }
+    }
+}
+
+/// Callers pass references and clone only the returned page: a scan can hold millions of files.
 fn paginate<T>(all: Vec<T>, page: usize) -> Page<T> {
     let total = all.len();
-    let items = all.into_iter().skip(page * PAGE).take(PAGE).collect();
+    let items = all
+        .into_iter()
+        .skip(page.saturating_mul(PAGE))
+        .take(PAGE)
+        .collect();
     Page {
         items,
         total,
@@ -522,7 +538,7 @@ async fn list_files(
         .flat_map(|s| s.members.iter().copied())
         .collect();
     let q = query.trim().to_lowercase();
-    let mut rows: Vec<FileRow> = r
+    let mut hits: Vec<&FileEntry> = r
         .files
         .iter()
         .filter(|f| !f.removed)
@@ -536,26 +552,20 @@ async fn list_files(
                 .as_deref()
                 .is_none_or(|c| type_key(f.category) == c)
         })
-        .map(|f| {
-            let (status, group) = match role.get(&f.id) {
-                Some((s, g)) => (*s, Some(*g)),
-                None if similar.contains(&f.id) => ("similar", None),
-                None => ("unique", None),
-            };
-            FileRow {
-                file: f.clone(),
-                status,
-                group,
-            }
-        })
         .collect();
-    rows.sort_by(|a, b| {
-        b.file
-            .size
-            .cmp(&a.file.size)
-            .then(a.file.id.cmp(&b.file.id))
-    });
-    Ok(paginate(rows, page))
+    hits.sort_by(|a, b| b.size.cmp(&a.size).then(a.id.cmp(&b.id)));
+    Ok(paginate(hits, page).map(|f| {
+        let (status, group) = match role.get(&f.id) {
+            Some((s, g)) => (*s, Some(*g)),
+            None if similar.contains(&f.id) => ("similar", None),
+            None => ("unique", None),
+        };
+        FileRow {
+            file: f.clone(),
+            status,
+            group,
+        }
+    }))
 }
 
 #[derive(Serialize)]
@@ -579,7 +589,7 @@ async fn list_groups(
 ) -> CmdResult<Page<GroupView>> {
     let inner = lock(&state);
     let r = report(&inner)?;
-    let groups: Vec<GroupView> = r
+    let groups: Vec<_> = r
         .groups
         .iter()
         .filter_map(|g| {
@@ -589,21 +599,21 @@ async fn list_groups(
                     .iter()
                     .any(|&m| m != keep && r.files[m].root == root)
             });
-            in_root.then(|| GroupView {
-                id: g.id,
-                size: g.size,
-                hash: g.hash[..12].to_string(),
-                wasted: g.size * (g.members.len() as u64 - 1),
-                keep,
-                reason,
-                members: g.members.iter().map(|&m| r.files[m].clone()).collect(),
-            })
+            in_root.then_some((g, keep, reason))
         })
         .collect();
     let page = focus
-        .and_then(|g| groups.iter().position(|v| v.id == g))
+        .and_then(|id| groups.iter().position(|(g, ..)| g.id == id))
         .map_or(page, |i| i / PAGE);
-    Ok(paginate(groups, page))
+    Ok(paginate(groups, page).map(|(g, keep, reason)| GroupView {
+        id: g.id,
+        size: g.size,
+        hash: g.hash[..12].to_string(),
+        wasted: g.size * (g.members.len() as u64 - 1),
+        keep,
+        reason,
+        members: g.members.iter().map(|&m| r.files[m].clone()).collect(),
+    }))
 }
 
 #[derive(Serialize)]
@@ -630,7 +640,8 @@ async fn list_similar(state: State<'_, AppState>) -> CmdResult<Vec<SimilarView>>
 
 #[tauri::command]
 async fn save_context(state: State<'_, AppState>, key: String, choice: String) -> CmdResult<()> {
-    if !["versions", "independent", "later"].contains(&choice.as_str()) {
+    // Keys are group names built by the backend; the cap bounds what a bad caller can store.
+    if !["versions", "independent", "later"].contains(&choice.as_str()) || key.len() > 1024 {
         return Err("Contexto no válido.".into());
     }
     let mut inner = lock(&state);
@@ -802,7 +813,7 @@ async fn list_cache(state: State<'_, AppState>) -> CmdResult<CacheView> {
             name: e.name.clone(),
             size: e.size,
             deleted_at: e.deleted_at,
-            expires_at: e.deleted_at + days * DAY,
+            expires_at: e.deleted_at.saturating_add(days * DAY),
         })
         .collect();
     entries.sort_by_key(|a| std::cmp::Reverse(a.deleted_at));

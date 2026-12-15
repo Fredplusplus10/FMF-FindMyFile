@@ -60,8 +60,13 @@ impl DeletionCache {
                 (Some(std::path::Component::Normal(_)), None)
             )
         };
+        // Restore goes back to `original`: it must be absolute and end in the stored name.
         cache.entries.retain(|e| {
-            plain(&e.id) && plain(&e.name) && cache.dir.join(&e.id).join(&e.name).is_file()
+            plain(&e.id)
+                && plain(&e.name)
+                && e.original.is_absolute()
+                && e.original.file_name() == Some(e.name.as_ref())
+                && cache.dir.join(&e.id).join(&e.name).is_file()
         });
         if cache.entries.len() != before {
             cache.save()?;
@@ -78,7 +83,7 @@ impl DeletionCache {
     }
 
     pub fn total_bytes(&self) -> u64 {
-        self.entries.iter().map(|e| e.size).sum()
+        self.entries.iter().fold(0, |t, e| t.saturating_add(e.size))
     }
 
     fn stored(&self, e: &CacheEntry) -> PathBuf {
@@ -195,11 +200,12 @@ pub fn select_evictions(
             .cmp(&b.deleted_at)
             .then_with(|| a.id.cmp(&b.id))
     });
-    let mut total: u64 = entries.iter().map(|e| e.size).sum();
+    // u128 and saturating dates: values come from a file on disk and may be tampered with.
+    let mut total: u128 = entries.iter().map(|e| u128::from(e.size)).sum();
     let mut out = Vec::new();
     for e in sorted {
-        if total > max_bytes || now - e.deleted_at > max_age_secs {
-            total -= e.size;
+        if total > u128::from(max_bytes) || now.saturating_sub(e.deleted_at) > max_age_secs {
+            total -= u128::from(e.size);
             out.push(e.id.clone());
         }
     }

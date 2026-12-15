@@ -421,3 +421,30 @@ fn recycle_bin_check_accepts_a_small_file_on_a_local_drive() {
     let t = tempfile::tempdir().unwrap();
     assert_eq!(fmf_core::fsops::recycle_bin_accepts(t.path(), 1), Ok(()));
 }
+
+#[test]
+fn cache_ignores_entries_whose_restore_path_does_not_match_the_stored_file() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("cache");
+    write(&dir.join("a1/report.pdf"), b"cached");
+    let mut bad = entry("a1", 6, NOW);
+    bad.name = "report.pdf".into();
+    // Tampered: restores under another name (e.g. into a startup folder as an .exe).
+    bad.original = t.path().join("elsewhere/run.exe");
+    let mut relative = bad.clone();
+    relative.original = PathBuf::from("report.pdf");
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_vec(&vec![bad, relative]).unwrap(),
+    )
+    .unwrap();
+    assert!(DeletionCache::open(&dir).unwrap().entries().is_empty());
+}
+
+#[test]
+fn evictions_do_not_overflow_on_tampered_sizes_and_dates() {
+    let a = entry("a", u64::MAX, i64::MIN);
+    let b = entry("b", u64::MAX, NOW);
+    let out = select_evictions(&[a, b], 10, 30 * 86_400, NOW);
+    assert_eq!(out, vec!["a".to_string(), "b".to_string()]);
+}
