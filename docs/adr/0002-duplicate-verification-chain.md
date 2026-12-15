@@ -15,4 +15,5 @@ Hard links (same physical file) are collapsed by file identity so that one file 
 ## Consequences
 - A reported group is identical byte by byte, not "probably identical".
 - Most files are never fully read; the measured rate is in CHANGELOG 0.3.0.
-- Files are hashed again right before any change (ADR 0004), so a file edited after the scan is never acted on.
+- Files are opened, locked and hashed again right before a removal or a move (ADR 0004), so a file edited or replaced after the scan is never acted on.
+- A file that could not be read is reported as *unverified*, never as unique or different.

@@ -22,6 +22,18 @@ PROMPT_*.md
 *.db
 *.db-*
 *.log
+*.dmp
+*.crash
+/credentials/
+/secrets/
+
+# Temporales y copias de editores.
+*.tmp
+*.bak
+*.swp
+*~
+__pycache__/
+
 /node_modules/
 **/node_modules/
 /target/

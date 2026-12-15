@@ -1,5 +1,7 @@
 # Security and test audit log
 
+> Historical record up to 2026-12-15, kept as written. Several statements below about scope, identity, restoring, the OS trash and privacy were corrected later by the independent audit ([AUDIT.md](../AUDIT.md)). The current state is at the end of that file.
+
 Evidence of the checks run on FindMyFile, newest first. Every entry states what ran, what it found and what was left open. Commands and results are copied from real runs; nothing here is estimated.
 
 ## 2026-12-15 — v0.3.0 (desktop application)
