@@ -156,7 +156,7 @@ export default function App({ savedIdentity }: { savedIdentity: Identity }) {
         </main>
         <footer className="statusbar">
           <span>{statusLine(status)}</span>
-          <span>FindMyFile 0.3.0{status?.write_block ? " · solo consulta" : ""} · local, sin conexión</span>
+          <span>FindMyFile 0.4.0{status?.write_block ? " · solo consulta" : ""} · local, sin conexión</span>
         </footer>
         {toast && (
           <div className="toast" role={toast.failed ? "alert" : "status"}>

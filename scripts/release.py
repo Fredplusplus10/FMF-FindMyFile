@@ -13,6 +13,7 @@ import lzma
 import os
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -103,6 +104,8 @@ def build(extra):
     flags = [f"--remap-path-prefix={path}={name}" for path, name in prefixes.items()]
     env = os.environ | {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags), "CARGO_TARGET_DIR": str(TARGET)}
     env.pop("RUSTFLAGS", None)
+    # Packages of an earlier version would be checked and summed as if they were this one.
+    shutil.rmtree(OUT / "bundle", ignore_errors=True)
     cli = ROOT / "node_modules" / "@tauri-apps" / "cli" / "tauri.js"
     subprocess.run(["node", str(cli), "build", *extra, "--", "--locked"], cwd=ROOT, env=env, check=True)
 

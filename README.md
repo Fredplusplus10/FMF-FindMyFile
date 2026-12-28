@@ -224,9 +224,9 @@ Each version adds a **different kind of test**, so confidence grows layer by lay
 | `0.1.0` | Read-only engine: scan, exact-duplicate verification, keep-copy hierarchy, similar names | Unit tests on synthetic folders, determinism, *no-mutation* check (tree snapshot before/after) |
 | `0.2.0` | Safe operations: single-use plans, deletion cache with limits, restore, organizer moves | Adversarial tests: file changed after scan, kept copy deleted, destination collision, plan reuse, cache eviction |
 | `0.3.0` | Desktop app: Tauri commands and the full UI | Frontend unit tests, release build, smoke test of the built `.exe` through its real IPC, visual review against the mockups, dependency and licence audit, secret scan, measured scan benchmark |
-| *Unreleased* | Audit corrections, map detail, ten appearances | 106 Rust, 20 interface and 5 privacy tests; safeguards switched off one by one to prove the tests notice; installed app driven from outside with synthetic files; 50,000-file run |
+| `0.4.0` | Audit corrections, map detail, ten appearances; **analysis-only (diagnostic) edition for Windows** | 106 Rust, 20 interface and 5 privacy tests; safeguards switched off one by one to prove the tests notice; installed app driven from outside with synthetic files; 50,000-file run |
 
-**There is no recommended version yet.** 0.3.0 must not be distributed: see [CHANGELOG.md](CHANGELOG.md#recommended-version).
+**Recommended: [0.4.0](https://github.com/Fredplusplus10/FMF-FindMyFile/releases/tag/v0.4.0), Windows 10/11 x64, analysis only.** It finds, explains and plans, but never moves, deletes or restores a file. 0.3.0 must not be distributed: see [CHANGELOG.md](CHANGELOG.md#recommended-version).
 
 ## Build from source
 
