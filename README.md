@@ -4,16 +4,20 @@
 
 <p align="center">
   <strong>Find verified duplicate files, see exactly where your storage goes, and organize it without losing anything.</strong><br>
-  Free · Open source · 100% local · Windows, macOS and Linux
+  Free · Open source · 100% local · Windows 10/11 · Interface in Spanish
+</p>
+
+<p align="center">
+  <a href="https://github.com/Fredplusplus10/FMF-FindMyFile/releases/tag/v0.4.0"><strong>Download 0.4.0 for Windows</strong></a> · <a href="download/index.html">download page</a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/01-resumen.png" alt="FindMyFile overview screen with sample data" width="860">
 </p>
 
-> **Status: diagnostic alpha, no release yet.** The app analyzes, explains and prepares plans, but **it does not change any file**: that stays off until a second independent audit. Windows is the only platform tested. See [AUDIT.md](AUDIT.md) for what was found, what was fixed and what is pending.
+> **Status: [0.4.0](https://github.com/Fredplusplus10/FMF-FindMyFile/releases/tag/v0.4.0) is out, an analysis-only edition for Windows 10/11 x64.** It analyzes, explains and prepares plans, but **it does not change any file**: moving, removing and restoring stay off until a second independent audit. Windows is the only platform tested and the only installer built; macOS and Linux are not supported yet. The interface is in Spanish. See [AUDIT.md](AUDIT.md) for what was found, what was fixed and what is pending.
 
-> **Resumen en español.** FindMyFile (FMF) es una aplicación de escritorio gratuita, local y de código abierto, escrita en Rust. Analiza solo las carpetas que eliges, encuentra duplicados verificados byte a byte, muestra en un mapa dónde está el espacio repetido y propone qué conservar y cómo ordenar. Ahora mismo es una **alfa de diagnóstico: no modifica tus archivos**. Tiene diez apariencias completas, cada una con su propia paleta. Sin cuentas, sin telemetría, sin conexión.
+> **Resumen en español.** FindMyFile (FMF) es una aplicación de escritorio gratuita, local y de código abierto, escrita en Rust. Analiza solo las carpetas que eliges, encuentra duplicados verificados byte a byte, muestra en un mapa dónde está el espacio repetido y propone qué conservar y cómo ordenar. La versión publicada, la **0.4.0 para Windows, solo consulta: no modifica tus archivos**. Tiene diez apariencias completas, cada una con su propia paleta. Sin cuentas, sin telemetría, sin conexión.
 
 ---
 
@@ -40,15 +44,17 @@
 
 ## What FindMyFile does
 
+In 0.4.0 every screen works for analysis; the actions that change files (removing to the deletion cache, organizing, restoring) are shown as a plan you can review, but cannot be confirmed.
+
 | Area | What you get |
 |---|---|
 | **Overview** | Analyzed space, estimated recoverable space, files, redundant copies, verified groups and similar groups. A proportional map by folder, file type or age; open a block to see its groups and the exact place of every copy. Each map has an equivalent list. |
 | **Search** | Search every analyzed file by name, type and location, with paginated results. |
 | **Duplicates** | Groups of files whose content is **identical byte by byte**, with every path, size and a suggested copy to keep, explained in plain words. Nothing is selected for you. |
 | **Similar** | Files with similar names but **different content** (e.g. `project_final.zip` vs `project_v2.zip`). They are never counted as recoverable space; FMF asks you for context instead. |
-| **Organize** | Recommendations on how to organize your files, plus **auto-organize by context**: FMF proposes where each loose file in Downloads/Desktop should go (Pictures/Capturas, Documents/Facturas, Videos/2025…), shows a full preview with conflicts, and moves nothing until you confirm. |
+| **Organize** | Recommendations on how to organize your files, plus **auto-organize by context**: FMF proposes where each loose file in Downloads/Desktop should go (Pictures/Capturas, Documents/Facturas, Videos/2025…), shows a full preview with conflicts, and moves nothing until you confirm. **0.4.0: preview only.** |
 | **Tracker** | Opt-in watch of the analyzed folders: shows what changed and marks results as outdated. It never acts on its own. |
-| **History** | Every operation with per-file results (done, failed, blocked), plus the deletion cache with one-click restore. |
+| **History** | Every operation with per-file results (done, failed, blocked), plus the deletion cache with one-click restore. **0.4.0: restore is off.** |
 | **Settings** | Ten appearances, deletion cache limits and the safety rules the app applies. |
 
 ## Screens
@@ -60,7 +66,7 @@ Screenshots of the **real interface** rendering **synthetic sample data** from t
 | <img src="docs/screenshots/01-resumen.png" alt="Overview" width="420"><br>**Overview.** Recoverable estimate, proportional map by folder, type or age, inspector with the largest redundant files and recommendations. | <img src="docs/screenshots/07-analisis.png" alt="Analysis in progress" width="420"><br>**Analysis.** Enumerate → group by size → verify content → results. A percentage is only shown once the real total is known. Cancel at any time. |
 | <img src="docs/screenshots/02-duplicados.png" alt="Duplicates" width="420"><br>**Duplicates.** Every path of each verified group, the suggested copy to keep and why. Nothing is pre-selected, and the last copy of a group cannot be selected. | <img src="docs/screenshots/03-confirmacion.png" alt="Confirmation" width="420"><br>**Confirmation.** The exact plan: what is kept, what goes to the deletion cache, and when the plan expires. |
 | <img src="docs/screenshots/04-similares.png" alt="Similar files" width="420"><br>**Similar files.** Similar names, different content. Never counted as recoverable; you give the context. | <img src="docs/screenshots/05-organizar.png" alt="Organize" width="420"><br>**Organize.** Recommendations plus a preview of every proposed move, with conflicts blocked. |
-| <img src="docs/screenshots/08-buscar.png" alt="Search" width="420"><br>**Search** across every analyzed file, with its status (kept, duplicate, similar, unique). | <img src="docs/screenshots/06-historial.png" alt="History" width="420"><br>**History.** Every operation with per-file results, plus the deletion cache with one-click restore. |
+| <img src="docs/screenshots/08-buscar.png" alt="Search" width="420"><br>**Search** across every analyzed file, with its status (kept, duplicate, similar, unique). | <img src="docs/screenshots/06-historial.png" alt="History" width="420"><br>**History.** Every operation with per-file results, plus the deletion cache with one-click restore (off in 0.4.0). |
 
 <p align="center"><img src="docs/screenshots/09-mapa-detalle.png" alt="Map of one folder, by group of duplicates" width="640"><br><strong>Map detail.</strong> Inside a folder, each block is a group of identical files. Select one to see where every copy is and review it.</p>
 
@@ -130,7 +136,7 @@ enumerate ─▶ group by size ─▶ partial BLAKE3 (first 64 KiB) ─▶ full 
 - If a file changes during the scan it is marked *unverifiable* and excluded.
 - Empty files are ignored: removing them recovers no space.
 
-**Recoverable space is an estimate.** It is the logical size of the redundant copies (`size × (copies − 1)` per group). Compression, sparse files, clones/reflinks, snapshots and the trash itself can change what the disk actually frees.
+**Recoverable space is an estimate.** It is the logical size of the redundant copies (`size × (copies − 1)` per group). Compression, sparse files, clones/reflinks and snapshots can change what the disk actually frees, and nothing is freed until you empty the deletion cache.
 
 ## Which copy is kept: the hierarchy
 
@@ -162,7 +168,7 @@ FMF looks at loose files in **Downloads** and **Desktop** and suggests a destina
 | Installers (`.exe`, `.msi`, `.dmg`, `.deb`…) | `Downloads/Instaladores` |
 | Source code | `Documents/Código` |
 
-`<year>` is the file's last-modified year. **Auto-organize** builds a plan with all these suggestions; existing destination files and name collisions (case-insensitive) are flagged as conflicts and skipped, never overwritten. You review the preview, untick what you don't want and confirm. The Organize screen also lists general recommendations computed from your scan (for example, how much of the redundant space sits in Downloads, or old installers that can be reviewed).
+`<year>` is the file's last-modified year. **Auto-organize** builds a plan with all these suggestions; existing destination files and name collisions (case-insensitive) are flagged as conflicts and skipped, never overwritten. Nothing is selected at first (safety rule 4): you review the preview, tick the moves you want and confirm. The Organize screen also lists general recommendations computed from your scan (for example, how much of the redundant space sits in Downloads, or old installers that can be reviewed).
 
 ## Deletion cache
 
@@ -176,7 +182,7 @@ Removing a duplicate does **not** delete it. FMF moves it into its own deletion 
 
 ## Why Rust
 
-FindMyFile reads every byte of thousands of files and is allowed to move user data. The language has to make that **fast** and, above all, **hard to get wrong**.
+FindMyFile reads the full content of every file that could be a duplicate, often thousands of them, and is built to move user data. The language has to make that **fast** and, above all, **hard to get wrong**.
 
 | Requirement | How Rust meets it |
 |---|---|
@@ -185,7 +191,7 @@ FindMyFile reads every byte of thousands of files and is allowed to move user da
 | **Every I/O error is handled** | File operations return `Result`; ignoring an error is a visible decision, not an accident. A failed read or a full disk can never be silently treated as "identical" or "done". |
 | **Safety rules encoded in types** | Plans are *moved* into the executor, so the same plan object cannot be executed twice. Paths stay as native `PathBuf`/`OsString` (no lossy UTF-8 conversion), so names with unusual characters are never corrupted. |
 | **Native speed, small footprint** | Compiled to machine code with zero-cost abstractions; BLAKE3 uses SIMD. No interpreter or VM is shipped. |
-| **One codebase, three OSes** | The same code targets Windows, macOS and Linux; platform differences (file identity, atomic no-overwrite rename) are isolated behind `#[cfg]` blocks. |
+| **One codebase, three OSes** | The same code is written for Windows, macOS and Linux; platform differences (file identity, atomic no-overwrite rename) are isolated behind `#[cfg]` blocks. Only Windows is tested and packaged so far. |
 | **Desktop shell in the same language** | Tauri 2 is written in Rust: the backend commands, permissions and window live in one typed codebase, and the installer is a fraction of an Electron app. |
 
 Compared with the usual alternatives: **C/C++** give the same speed without the memory-safety guarantees; **Go** is memory-safe but garbage-collected and less precise for low-level file APIs; **Python/Node** would need a runtime installed or bundled and are much slower for hashing (the product contract also forbids a Python runtime); **Electron** ships a whole browser per app.
@@ -201,8 +207,8 @@ flowchart LR
   CORE --> DATA[("App local data<br/>settings · history · deletion cache")]
 ```
 
-- **`crates/fmf-core`** holds 100% of the domain logic and every filesystem operation. It does not depend on Tauri, so it is fully unit-tested with synthetic temporary folders.
-- **`src-tauri`** is a thin adapter: commands, job state, progress events, the folder picker and the window. The capability file only lets the web view listen to the app's own events; there is **no shell, no generic file access and no remote content**, and a strict Content Security Policy is set.
+- **`crates/fmf-core`** holds all the domain logic and every operation on the analyzed files: scan, verification, plans, moves and the deletion cache. It does not depend on Tauri, so it is fully unit-tested with synthetic temporary folders.
+- **`src-tauri`** is the adapter: commands, job state, progress events, the folder picker, the window and the opt-in tracker (`tracker.rs`). It also writes the app's own files (settings and history) in its local data directory, never inside the analyzed folders. The capability file only lets the web view listen to the app's own events; there is **no shell, no generic file access and no remote content**, and a strict Content Security Policy is set.
 - **`src/`** is the React UI. It renders results and sends typed commands; it never decides what to delete or move.
 
 | Library | Why it was chosen |
@@ -217,7 +223,7 @@ flowchart LR
 
 ## Versions and testing
 
-Each version adds a **different kind of test**, so confidence grows layer by layer. Full details, commands and results are in [CHANGELOG.md](CHANGELOG.md); the security log is the independent audit is in [AUDIT.md](AUDIT.md).
+Each version adds a **different kind of test**, so confidence grows layer by layer. Full details, commands and results are in [CHANGELOG.md](CHANGELOG.md); the independent security audit, with the state of each finding, is in [AUDIT.md](AUDIT.md).
 
 | Version | Scope | Test focus |
 |---|---|---|
@@ -234,7 +240,7 @@ Each version adds a **different kind of test**, so confidence grows layer by lay
 
 | OS | Requirements |
 |---|---|
-| All | [Rust](https://rustup.rs) stable, [Node.js](https://nodejs.org) LTS + npm |
+| All | [Rust](https://rustup.rs) 1.89 or newer, [Node.js](https://nodejs.org) LTS + npm, [Python](https://www.python.org) 3.9 or newer (only for `scripts/release.py` and its tests) |
 | Windows | Microsoft C++ Build Tools (MSVC) and the WebView2 runtime (preinstalled on Windows 10/11) |
 | macOS | Xcode Command Line Tools |
 | Linux | `webkit2gtk-4.1`, `libgtk-3`, `librsvg2`, `pkg-config` and a C toolchain (see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)) |
@@ -250,7 +256,7 @@ npm test                    # run the frontend unit tests
 npm run tauri build         # build the release binary and installers
 ```
 
-Builds analyze and prepare plans only. To test changes to files, with synthetic data, add `--features writes`.
+Builds analyze and prepare plans only. To test changes to files, with synthetic data only, add the `writes` feature: `cargo test --workspace --features writes` or `npm run tauri dev -- --features writes`. Never distribute a build with it.
 
 To build an installer meant for other people, use `python scripts/release.py`: it removes the paths of your computer from the program and fails if any is left, also inside the installer. On Windows it writes `target/dist/release/bundle/nsis/FindMyFile_<version>_x64-setup.exe` (about 3 MB, per user, no administrator rights). Builds are unsigned, so Windows SmartScreen may warn.
 
@@ -274,6 +280,7 @@ gitleaks git
 ├── crates/fmf-core/      domain logic: scan, duplicate verification, rules, plans, deletion cache
 ├── src-tauri/            Tauri 2 shell: commands, events, capabilities, bundling
 ├── src/                  React + TypeScript UI (src/dev/demo.ts: synthetic backend for `npm run demo`)
+├── download/             download page of the Windows installer (index.html, self-contained)
 ├── scripts/              brand files, icons, captures and the release build with its privacy check
 ├── docs/
 │   ├── design/           approved mockups, 2.5D depth spec and tokens, QA
@@ -283,6 +290,8 @@ gitleaks git
 │   └── AUDIT.md          earlier test log (historical)
 ├── AUDIT.md              independent audit, state of each finding and pending work
 ├── CHANGELOG.md          versions and tests run
+├── PROJECT_GUIDE.md      development guide (Spanish): product rules, design and workflow
+├── deny.toml             cargo-deny policy: allowed licences and sources
 ├── LICENSE               Apache-2.0 (source code)
 └── NOTICE                rights reserved for brand, icons and mockups; third-party notices
 ```
@@ -295,7 +304,7 @@ gitleaks git
 
 ## Limitations and roadmap
 
-- **Diagnostic alpha.** Changes to files are off until a second independent audit. Windows is the only platform tested; on macOS and Linux the app could only analyze, because the exact-file guarantee is not implemented there yet.
+- **Diagnostic alpha.** Changes to files are off until a second independent audit. Windows is the only platform tested, and the only installer built is the Windows one (NSIS). On macOS and Linux the app could only analyze, because the exact-file guarantee is not implemented there yet.
 - Results are kept in memory for the session (no persistent index yet); a SQLite index is planned.
 - "Similar" means similar **names** plus visible metadata, not semantic or visual similarity.
 - Moves and the deletion cache work within a single volume; cross-volume moves are blocked by design.
