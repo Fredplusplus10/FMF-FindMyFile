@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fredplusplus10/FMF-FindMyFile/releases/tag/v0.4.0"><strong>Download 0.4.0 for Windows</strong></a> · <a href="download/index.html">download page</a>
+  <a href="https://github.com/Fredplusplus10/FMF-FindMyFile/releases/tag/v0.4.0"><strong>Download 0.4.0 for Windows</strong></a> · <a href="https://fredplusplus10.github.io/FMF-FindMyFile/">download page</a>
 </p>
 
 <p align="center">
@@ -280,9 +280,9 @@ gitleaks git
 ├── crates/fmf-core/      domain logic: scan, duplicate verification, rules, plans, deletion cache
 ├── src-tauri/            Tauri 2 shell: commands, events, capabilities, bundling
 ├── src/                  React + TypeScript UI (src/dev/demo.ts: synthetic backend for `npm run demo`)
-├── download/             download page of the Windows installer (index.html, self-contained)
 ├── scripts/              brand files, icons, captures and the release build with its privacy check
-├── docs/
+├── docs/                 also the GitHub Pages site
+│   ├── index.html        download page of the Windows installer (self-contained)
 │   ├── design/           approved mockups, 2.5D depth spec and tokens, QA
 │   ├── screenshots/      screenshots of the real app with synthetic data
 │   ├── handoff/          product contract (PRODUCT_SPEC.md) and project state
